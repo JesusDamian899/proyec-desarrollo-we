@@ -125,3 +125,65 @@ export interface Kardex {
   saldoResultante: number;
   usuario?: Usuario | null;
 }
+
+export interface SolicitudMaterialDetalle {
+  idDetalleSolicitud?: number;
+  articuloId: number;
+  articuloCodigo: string;
+  articuloDescripcion: string;
+  unidadAbreviatura: string;
+  stockActual: number;
+  cantidadSolicitada: number;
+}
+
+export interface SolicitudMaterial {
+  idSolicitud: number;
+  ordenProduccion: string;
+  fechaSolicitud: string;
+  estado: 'PENDIENTE' | 'ATENDIDA' | 'RECHAZADA' | string;
+  observacion?: string | null;
+  motivoRechazo?: string | null;
+  fechaRespuesta?: string | null;
+  solicitanteId?: number;
+  solicitanteUsername: string;
+  solicitanteNombre: string;
+  atiendeUsername?: string | null;
+  atiendeNombre?: string | null;
+  detalles: SolicitudMaterialDetalle[];
+}
+
+export interface AjusteInventarioDetalle {
+  idDetalleAjuste?: number;
+  articuloId: number;
+  articuloCodigo: string;
+  articuloDescripcion: string;
+  unidadAbreviatura: string;
+  stockTeorico: number;
+  stockFisico: number;
+  diferencia: number;
+}
+
+export interface AjusteInventario {
+  idAjuste: number;
+  codigoDocumento: string;
+  fechaAjuste: string;
+  motivo: string;
+  observaciones?: string | null;
+  estado: string;
+  responsableUsername: string;
+  responsableNombre: string;
+  detalles: AjusteInventarioDetalle[];
+}
+
+export interface ResumenDashboard {
+  totalArticulos: number;
+  stockTotalUnidades: number;
+  articulosBajoMinimo: number;
+  movimientosHoy: number;
+  ingresosHoy: number;
+  salidasHoy: number;
+  transferenciasHoy: number;
+  ajustesHoy: number;
+  solicitudesPendientes: number;
+  lotesPorVencer: number;
+}

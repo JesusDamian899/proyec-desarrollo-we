@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { ApiService } from '../../services/api.service';
 import { AuthService } from '../../services/auth.service';
 import { StoreService } from '../../services/store.service';
 
@@ -10,43 +11,109 @@ import { StoreService } from '../../services/store.service';
   imports: [CommonModule, RouterLink],
   template: `
     <div class="page-stack">
+      <!-- RF-13: Indicadores principales (Stock Total, Movimientos del Día, Alertas Stock Mínimo, Operaciones) -->
       <section class="kpi-grid">
         <div class="card kpi-card">
-          <span class="kpi-label">Artículos en Catálogo</span>
-          <span class="kpi-value mono">{{ store.articulos().length }}</span>
-          <span class="kpi-foot">{{ store.categorias().length }} categorías y {{ store.unidades().length }} unidades</span>
+          <span class="kpi-label">Stock Total en Almacén</span>
+          <span class="kpi-value mono">{{ store.resumen()?.stockTotalUnidades ?? store.stockTotalUnidades() | number:'1.0-2' }}</span>
+          <span class="kpi-foot">
+            Unidades totales en {{ store.articulos().length }} artículos ({{ store.categorias().length }} categorías)
+          </span>
         </div>
+
+        <div class="card kpi-card">
+          <span class="kpi-label">Movimientos del Día</span>
+          <span class="kpi-value mono">{{ store.movimientosHoy() }}</span>
+          <span class="kpi-foot">
+            Ingresos: {{ store.resumen()?.ingresosHoy ?? 0 }} · Salidas: {{ store.resumen()?.salidasHoy ?? 0 }} · Transf.: {{ store.resumen()?.transferenciasHoy ?? 0 }}
+          </span>
+        </div>
+
         <div class="card kpi-card">
           <span class="kpi-label">Alertas Stock Mínimo</span>
           <span class="kpi-value mono" [class.text-danger]="store.totalBajoStock() > 0">{{ store.totalBajoStock() }}</span>
-          <span class="kpi-foot">Artículos con stock &le; mínimo</span>
+          <span class="kpi-foot">Artículos con saldo &le; stock mínimo</span>
         </div>
+
         <div class="card kpi-card">
-          <span class="kpi-label">Ubicaciones y Proveedores</span>
-          <span class="kpi-value mono">{{ store.ubicaciones().length }} / {{ store.proveedores().length }}</span>
-          <span class="kpi-foot">Zonas activas / Proveedores</span>
-        </div>
-        <div class="card kpi-card">
-          <span class="kpi-label">Usuarios y Roles</span>
-          <span class="kpi-value mono">{{ store.usuarios().length || '—' }} / {{ store.roles().length || 5 }}</span>
-          <span class="kpi-foot">{{ auth.session()?.permisos?.length || 0 }} permisos activos</span>
+          <span class="kpi-label">Solicitudes / Vencimientos</span>
+          <span class="kpi-value mono">
+            {{ store.resumen()?.solicitudesPendientes ?? store.solicitudesPendientes() }}
+            /
+            {{ store.resumen()?.lotesPorVencer ?? store.lotesPorVencer().length }}
+          </span>
+          <span class="kpi-foot">Pendientes de producción / Lotes &le; 30 días</span>
         </div>
       </section>
+
+      <!-- RF-13: Panel dedicado de Alertas de Stock Crítico -->
+      @if (store.articulosBajoStock().length > 0) {
+        <div class="card" style="border-color: #fecaca; background: #fffbfb;">
+          <div class="section-head">
+            <h2 class="text-danger">
+              Alerta de Reposición: {{ store.articulosBajoStock().length }} artículo(s) en o por debajo de su stock mínimo
+            </h2>
+            <div class="section-actions">
+              @if (auth.hasPermiso('INGRESO_CREAR')) {
+                <a routerLink="/almacen" class="btn btn-sm btn-primary">Registrar Ingreso</a>
+              }
+              <button type="button" class="btn btn-sm btn-danger" (click)="exportarStockPDF(true)">
+                PDF Críticos
+              </button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Código</th>
+                  <th>Artículo</th>
+                  <th>Categoría</th>
+                  <th>Stock Actual</th>
+                  <th>Stock Mínimo</th>
+                  <th>Déficit / Margen</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (art of store.articulosBajoStock(); track art.idArticulo) {
+                  <tr>
+                    <td class="mono"><strong>{{ art.codigoInterno }}</strong></td>
+                    <td>{{ art.descripcion }}</td>
+                    <td>{{ art.categoria?.nombre }}</td>
+                    <td class="mono text-danger"><strong>{{ art.stockActual }}</strong> {{ art.unidadMedida?.abreviatura }}</td>
+                    <td class="mono">{{ art.stockMinimo }} {{ art.unidadMedida?.abreviatura }}</td>
+                    <td class="mono">
+                      @if (art.stockActual < art.stockMinimo) {
+                        <span class="badge badge-danger">Faltan {{ (art.stockMinimo - art.stockActual) | number:'1.0-2' }}</span>
+                      } @else {
+                        <span class="badge badge-warning">En el límite mínimo</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
 
       <div class="two-col-layout">
         <div class="card">
           <div class="section-head">
             <h2>Estado Actual del Inventario</h2>
             <div class="section-actions">
-              <button type="button" class="btn btn-sm btn-secondary" (click)="exportarStockExcel()">
-                Exportar Excel
+              <button type="button" class="btn btn-sm btn-secondary" (click)="exportarStockExcel(false)">
+                Exportar Excel (.xlsx)
               </button>
-              <button type="button" class="btn btn-sm btn-danger" (click)="exportarStockPDF()">
+              <button type="button" class="btn btn-sm btn-danger" (click)="exportarStockPDF(false)">
                 Exportar PDF
               </button>
+              <a routerLink="/reportes" class="btn btn-sm btn-secondary">
+                Centro de Reportes
+              </a>
               @if (auth.hasPermiso('ARTICULO_VER')) {
                 <a routerLink="/articulos" class="btn btn-sm btn-primary">
-                  Ir a Mantenimiento de Artículos
+                  Catálogo de Artículos
                 </a>
               }
             </div>
@@ -89,41 +156,49 @@ import { StoreService } from '../../services/store.service';
 
         <div class="card">
           <div class="section-head">
-            <h2>Resumen de Catálogos del Sistema</h2>
+            <h2>Resumen Operativo</h2>
             @if (auth.hasPermiso('MAESTRO_GESTIONAR')) {
               <a routerLink="/catalogos" class="btn btn-sm btn-secondary">
-                Gestionar Catálogos
+                Catálogos
               </a>
             }
           </div>
           <ul class="summary-list">
             <li>
-              <span>Categorías de Artículos</span>
-              <span class="badge badge-info">{{ store.categorias().length }} registros</span>
+              <span>Categorías de Materiales</span>
+              <span class="badge badge-info">{{ store.categorias().length }}</span>
             </li>
             <li>
               <span>Unidades de Medida</span>
-              <span class="badge badge-info">{{ store.unidades().length }} registros</span>
+              <span class="badge badge-info">{{ store.unidades().length }}</span>
             </li>
             <li>
-              <span>Ubicaciones de Almacén</span>
-              <span class="badge badge-info">{{ store.ubicaciones().length }} registros</span>
+              <span>Ubicaciones Físicas</span>
+              <span class="badge badge-info">{{ store.ubicaciones().length }}</span>
             </li>
             <li>
               <span>Proveedores Registrados</span>
-              <span class="badge badge-info">{{ store.proveedores().length }} registros</span>
+              <span class="badge badge-info">{{ store.proveedores().length }}</span>
             </li>
             <li>
-              <span>Artículos en Catálogo</span>
-              <span class="badge badge-info">{{ store.articulos().length }} registros</span>
+              <span>Lotes Registrados</span>
+              <span class="badge badge-info">{{ store.lotes().length }}</span>
             </li>
             <li>
-              <span>Lotes Activos</span>
-              <span class="badge badge-info">{{ store.lotes().length }} lotes activos</span>
+              <span>Lotes por Vencer (&le; 30 días)</span>
+              <span class="badge" [class.badge-warning]="store.lotesPorVencer().length > 0" [class.badge-info]="store.lotesPorVencer().length === 0">
+                {{ store.lotesPorVencer().length }}
+              </span>
+            </li>
+            <li>
+              <span>Solicitudes Pendientes</span>
+              <span class="badge" [class.badge-warning]="store.solicitudesPendientes() > 0" [class.badge-info]="store.solicitudesPendientes() === 0">
+                {{ store.solicitudesPendientes() }}
+              </span>
             </li>
             <li>
               <span>Movimientos en Kardex</span>
-              <span class="badge badge-info">{{ store.kardex().length }} movimientos</span>
+              <span class="badge badge-info">{{ store.kardex().length }}</span>
             </li>
           </ul>
         </div>
@@ -134,86 +209,29 @@ import { StoreService } from '../../services/store.service';
 export class DashboardComponent {
   constructor(
     public auth: AuthService,
-    public store: StoreService
+    public store: StoreService,
+    private api: ApiService
   ) {}
 
-  exportarStockExcel(): void {
-    const filas = this.store.articulos();
-    const cabeceras = ['Codigo', 'Descripcion', 'Categoria', 'Ubicacion', 'Stock Actual', 'Stock Minimo', 'Estado'];
-    const lineas = filas.map((art) => {
-      const estado = art.stockActual <= art.stockMinimo ? 'REPOSICION URGENTE' : 'OPTIMO';
-      return [
-        art.codigoInterno,
-        `"${art.descripcion.replace(/"/g, '""')}"`,
-        art.categoria?.nombre || '-',
-        art.ubicacion?.codigo || 'SIN UBIC.',
-        art.stockActual,
-        art.stockMinimo,
-        estado
-      ].join(';');
+  exportarStockExcel(soloBajoStock: boolean): void {
+    this.store.limpiarMensajes();
+    this.api.descargarStockExcel({ soloBajoStock }).subscribe({
+      next: (blob) => {
+        const sufijo = soloBajoStock ? 'bajo_stock' : 'stock_actual';
+        this.store.descargarBlob(blob, `reporte_${sufijo}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      },
+      error: (err) => this.store.notificarError(this.store.extraerError(err, 'Error al exportar Excel'))
     });
-
-    const csv = '\ufeff' + [cabeceras.join(';'), ...lineas].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `reporte_stock_${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
   }
 
-  exportarStockPDF(): void {
-    const filas = this.store
-      .articulos()
-      .map((art) => {
-        const estado = art.stockActual <= art.stockMinimo ? 'REPOSICIÓN URGENTE' : 'ÓPTIMO';
-        return `
-          <tr>
-            <td>${art.codigoInterno}</td>
-            <td>${art.descripcion}</td>
-            <td>${art.categoria?.nombre || '-'}</td>
-            <td>${art.ubicacion?.codigo || 'SIN UBIC.'}</td>
-            <td>${art.stockActual} ${art.unidadMedida?.abreviatura || ''}</td>
-            <td>${art.stockMinimo}</td>
-            <td>${estado}</td>
-          </tr>`;
-      })
-      .join('');
-
-    const ventana = window.open('', '_blank', 'width=900,height=650');
-    if (!ventana) return;
-
-    ventana.document.write(`
-      <html>
-        <head>
-          <title>Reporte de Stock Actual - Electromecánica Andina S.A.C.</title>
-          <style>
-            body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
-            h1 { font-size: 18px; margin-bottom: 4px; }
-            p { font-size: 12px; color: #64748b; margin-top: 0; }
-            table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 12px; }
-            th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: left; }
-            th { background: #f1f5f9; }
-          </style>
-        </head>
-        <body>
-          <h1>Electromecánica Andina S.A.C. — Reporte de Stock Actual</h1>
-          <p>Fecha de emisión: ${new Date().toLocaleString('es-PE')}</p>
-          <table>
-            <thead>
-              <tr>
-                <th>Código</th><th>Descripción</th><th>Categoría</th>
-                <th>Ubicación</th><th>Stock Actual</th><th>Mínimo</th><th>Estado</th>
-              </tr>
-            </thead>
-            <tbody>${filas}</tbody>
-          </table>
-        </body>
-      </html>
-    `);
-    ventana.document.close();
-    ventana.focus();
-    ventana.print();
+  exportarStockPDF(soloBajoStock: boolean): void {
+    this.store.limpiarMensajes();
+    this.api.descargarStockPdf({ soloBajoStock }).subscribe({
+      next: (blob) => {
+        const sufijo = soloBajoStock ? 'bajo_stock' : 'stock_actual';
+        this.store.descargarBlob(blob, `reporte_${sufijo}_${new Date().toISOString().slice(0, 10)}.pdf`);
+      },
+      error: (err) => this.store.notificarError(this.store.extraerError(err, 'Error al exportar PDF'))
+    });
   }
 }

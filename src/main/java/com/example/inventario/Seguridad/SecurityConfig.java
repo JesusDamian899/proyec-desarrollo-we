@@ -57,7 +57,7 @@ public class SecurityConfig {
         config.setAllowedOriginPatterns(List.of("*"));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
-        config.setExposedHeaders(List.of("Authorization"));
+        config.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
         return source;
@@ -77,7 +77,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers(
                     "/", "/index.html", "/*.js", "/*.css", "/favicon.ico", "/assets/**",
-                    "/login", "/resumen", "/articulos", "/catalogos", "/proveedores", "/seguridad", "/almacen"
+                    "/login", "/resumen", "/articulos", "/catalogos", "/proveedores",
+                    "/seguridad", "/almacen", "/solicitudes", "/ajustes", "/reportes"
                 ).permitAll()
                 .requestMatchers("/error").permitAll()
                 .requestMatchers("/api/auth/login").permitAll()
@@ -113,6 +114,31 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/proveedores/**").hasAuthority("PROVEEDOR_GESTIONAR")
                 .requestMatchers(HttpMethod.PUT, "/api/proveedores/**").hasAuthority("PROVEEDOR_GESTIONAR")
                 .requestMatchers(HttpMethod.DELETE, "/api/proveedores/**").hasAuthority("PROVEEDOR_GESTIONAR")
+
+                // Solicitudes de Produccion (RF-09)
+                .requestMatchers(HttpMethod.GET, "/api/solicitudes/mias")
+                    .hasAnyAuthority("SOLICITUD_VER_PROPIAS", "SOLICITUD_CREAR", "SALIDA_VER")
+                .requestMatchers(HttpMethod.GET, "/api/solicitudes/**")
+                    .hasAnyAuthority("SOLICITUD_VER_PROPIAS", "SOLICITUD_CREAR", "SALIDA_VER", "SALIDA_ATENDER", "SALIDA_APROBAR")
+                .requestMatchers(HttpMethod.POST, "/api/solicitudes")
+                    .hasAnyAuthority("SOLICITUD_CREAR", "SALIDA_ATENDER", "SALIDA_APROBAR")
+                .requestMatchers(HttpMethod.POST, "/api/solicitudes/*/atender")
+                    .hasAnyAuthority("SALIDA_ATENDER", "SALIDA_APROBAR")
+                .requestMatchers(HttpMethod.POST, "/api/solicitudes/*/rechazar")
+                    .hasAnyAuthority("SALIDA_APROBAR", "SALIDA_ATENDER")
+
+                // Inventario Fisico y Ajustes (RF-15)
+                .requestMatchers(HttpMethod.GET, "/api/ajustes/**")
+                    .hasAnyAuthority("STOCK_AJUSTAR", "KARDEX_VER")
+                .requestMatchers(HttpMethod.POST, "/api/ajustes/**")
+                    .hasAuthority("STOCK_AJUSTAR")
+
+                // Reportes PDF/Excel e Indicadores (RF-13 y RF-14)
+                .requestMatchers(HttpMethod.GET, "/api/reportes/resumen").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/reportes/stock/**")
+                    .hasAnyAuthority("ARTICULO_VER", "REPORTE_STOCK_MINIMO", "REPORTE_VALORIZADO", "KARDEX_VER")
+                .requestMatchers(HttpMethod.GET, "/api/reportes/movimientos/**")
+                    .hasAnyAuthority("KARDEX_VER", "REPORTE_VALORIZADO", "REPORTE_STOCK_MINIMO")
 
                 // Operaciones de Almacen (Ingresos, Salidas, Transferencias)
                 .requestMatchers(HttpMethod.GET, "/api/almacen/ingresos/**", "/api/ingresos/**")

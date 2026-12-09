@@ -39,8 +39,11 @@ public class ArticuloController {
     }
 
     @GetMapping("/buscar")
-    public ResponseEntity<List<Articulo>> buscarPorDescripcion(@RequestParam("texto") String texto) {
-        return ResponseEntity.ok(articuloService.buscarPorDescripcion(texto));
+    public ResponseEntity<List<Articulo>> buscar(
+            @RequestParam(value = "texto", required = false) String texto,
+            @RequestParam(value = "categoriaId", required = false) Integer categoriaId,
+            @RequestParam(value = "lote", required = false) String lote) {
+        return ResponseEntity.ok(articuloService.buscarArticulos(texto, categoriaId, lote));
     }
 
     @GetMapping("/bajo-stock")

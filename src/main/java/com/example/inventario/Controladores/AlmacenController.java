@@ -43,6 +43,13 @@ public class AlmacenController {
         return almacenService.registrarIngreso(solicitud);
     }
 
+    @PostMapping("/ingresos/multiple")
+    @ResponseStatus(HttpStatus.CREATED)
+    public List<MovimientoResponseDTO> registrarIngresoMultiple(
+            @Valid @RequestBody IngresoLoteMultipleRequestDTO solicitud) {
+        return almacenService.registrarIngresoMultiple(solicitud);
+    }
+
     @GetMapping("/salidas")
     public List<MovimientoResponseDTO> listarSalidas() {
         return almacenService.listarMovimientosPorTipo(TipoMovimiento.SALIDA);
@@ -97,6 +104,11 @@ public class AlmacenController {
     @GetMapping("/lotes/articulo/{articuloId}")
     public List<LoteResponseDTO> listarLotesPorArticulo(@PathVariable Integer articuloId) {
         return almacenService.listarLotesPorArticulo(articuloId);
+    }
+
+    @GetMapping("/lotes/fifo/{articuloId}")
+    public List<LoteResponseDTO> sugerirLotesFIFO(@PathVariable Integer articuloId) {
+        return almacenService.sugerirLotesFIFO(articuloId);
     }
 }
 

@@ -18,6 +18,10 @@ public interface RepositorioUsuario extends JpaRepository<Usuario, Long> {
 
     boolean existsByEmailIgnoreCase(String email);
 
+    Optional<Usuario> findByEmailIgnoreCase(String email);
+
+    boolean existsByRoles_IdRol(Long idRol);
+
     @Override
     @EntityGraph(attributePaths = {"roles"})
     List<Usuario> findAll();

@@ -22,5 +22,7 @@ public interface RepositorioRol extends JpaRepository<Rol, Long> {
 
     boolean existsByNombre(String nombre);
 
+    boolean existsByNombreIgnoreCase(String nombre);
+
 }
 

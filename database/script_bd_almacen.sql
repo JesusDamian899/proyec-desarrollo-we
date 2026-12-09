@@ -28,6 +28,10 @@ IF OBJECT_ID('dbo.ingresos_cabecera', 'U') IS NOT NULL DROP TABLE dbo.ingresos_c
 IF OBJECT_ID('dbo.lotes', 'U') IS NOT NULL DROP TABLE dbo.lotes;
 
 -- Eliminar tablas transaccionales e intermedias actuales en orden de dependencias (FK)
+IF OBJECT_ID('dbo.ajuste_inventario_detalle', 'U') IS NOT NULL DROP TABLE dbo.ajuste_inventario_detalle;
+IF OBJECT_ID('dbo.ajuste_inventario', 'U') IS NOT NULL DROP TABLE dbo.ajuste_inventario;
+IF OBJECT_ID('dbo.solicitud_material_detalle', 'U') IS NOT NULL DROP TABLE dbo.solicitud_material_detalle;
+IF OBJECT_ID('dbo.solicitud_material', 'U') IS NOT NULL DROP TABLE dbo.solicitud_material;
 IF OBJECT_ID('dbo.usuario_rol', 'U') IS NOT NULL DROP TABLE dbo.usuario_rol;
 IF OBJECT_ID('dbo.rol_permiso', 'U') IS NOT NULL DROP TABLE dbo.rol_permiso;
 IF OBJECT_ID('dbo.kardex', 'U') IS NOT NULL DROP TABLE dbo.kardex;
@@ -152,13 +156,14 @@ CREATE TABLE dbo.articulo (
 
 CREATE TABLE dbo.lote (
     id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
-    codigo_lote VARCHAR(80) NOT NULL UNIQUE,
+    codigo_lote VARCHAR(80) NOT NULL,
     articulo_id INT NOT NULL,
     ubicacion_id BIGINT NOT NULL,
     cantidad NUMERIC(19,3) NOT NULL,
     fecha_ingreso DATE NOT NULL,
     fecha_vencimiento DATE NULL,
-    estado VARCHAR(20) NOT NULL,
+    estado VARCHAR(20) NOT NULL DEFAULT 'DISPONIBLE',
+    CONSTRAINT uk_lote_articulo_codigo_ubicacion UNIQUE (articulo_id, codigo_lote, ubicacion_id),
     CONSTRAINT FK_lote_articulo FOREIGN KEY (articulo_id) REFERENCES dbo.articulo(id_articulo),
     CONSTRAINT FK_lote_ubicacion FOREIGN KEY (ubicacion_id) REFERENCES dbo.ubicacion(id)
 );
@@ -200,7 +205,7 @@ CREATE TABLE dbo.salida_produccion_detalle (
     id_detalle_salida INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
     id_salida INT NOT NULL,
     id_articulo INT NOT NULL,
-    id_detalle_ingreso INT NOT NULL,
+    id_detalle_ingreso INT NULL,
     cantidad_entregada NUMERIC(10,2) NOT NULL,
     CONSTRAINT FK_salida_det_cab FOREIGN KEY (id_salida) REFERENCES dbo.salida_produccion_cabecera(id_salida),
     CONSTRAINT FK_salida_det_art FOREIGN KEY (id_articulo) REFERENCES dbo.articulo(id_articulo),
@@ -255,6 +260,51 @@ CREATE TABLE dbo.kardex (
     CONSTRAINT FK_kardex_articulo FOREIGN KEY (id_articulo) REFERENCES dbo.articulo(id_articulo),
     CONSTRAINT FK_kardex_usuario FOREIGN KEY (id_usuario) REFERENCES dbo.usuario(id_usuario)
 );
+
+CREATE TABLE dbo.solicitud_material (
+    id_solicitud INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    orden_produccion VARCHAR(50) NOT NULL,
+    fecha_solicitud DATETIME2(7) NOT NULL DEFAULT SYSDATETIME(),
+    estado VARCHAR(20) NOT NULL DEFAULT 'PENDIENTE',
+    observacion VARCHAR(255) NULL,
+    motivo_rechazo VARCHAR(255) NULL,
+    fecha_respuesta DATETIME2(7) NULL,
+    id_solicitante BIGINT NOT NULL,
+    id_usuario_atiende BIGINT NULL,
+    CONSTRAINT FK_solicitud_solicitante FOREIGN KEY (id_solicitante) REFERENCES dbo.usuario(id_usuario),
+    CONSTRAINT FK_solicitud_atiende FOREIGN KEY (id_usuario_atiende) REFERENCES dbo.usuario(id_usuario)
+);
+
+CREATE TABLE dbo.solicitud_material_detalle (
+    id_detalle_solicitud INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    id_solicitud INT NOT NULL,
+    id_articulo INT NOT NULL,
+    cantidad_solicitada NUMERIC(10,2) NOT NULL,
+    CONSTRAINT FK_sol_det_cab FOREIGN KEY (id_solicitud) REFERENCES dbo.solicitud_material(id_solicitud),
+    CONSTRAINT FK_sol_det_art FOREIGN KEY (id_articulo) REFERENCES dbo.articulo(id_articulo)
+);
+
+CREATE TABLE dbo.ajuste_inventario (
+    id_ajuste INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    codigo_documento VARCHAR(40) NOT NULL UNIQUE,
+    fecha_ajuste DATETIME2(7) NOT NULL DEFAULT SYSDATETIME(),
+    motivo VARCHAR(150) NOT NULL,
+    observaciones VARCHAR(300) NULL,
+    estado VARCHAR(20) NOT NULL DEFAULT 'APLICADO',
+    id_usuario BIGINT NOT NULL,
+    CONSTRAINT FK_ajuste_usuario FOREIGN KEY (id_usuario) REFERENCES dbo.usuario(id_usuario)
+);
+
+CREATE TABLE dbo.ajuste_inventario_detalle (
+    id_detalle_ajuste INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    id_ajuste INT NOT NULL,
+    id_articulo INT NOT NULL,
+    stock_teorico NUMERIC(10,2) NOT NULL,
+    stock_fisico NUMERIC(10,2) NOT NULL,
+    diferencia NUMERIC(10,2) NOT NULL,
+    CONSTRAINT FK_ajuste_det_cab FOREIGN KEY (id_ajuste) REFERENCES dbo.ajuste_inventario(id_ajuste),
+    CONSTRAINT FK_ajuste_det_art FOREIGN KEY (id_articulo) REFERENCES dbo.articulo(id_articulo)
+);
 GO
 
 /* ============================================================================
@@ -289,7 +339,7 @@ INSERT INTO dbo.permiso (codigo, nombre, modulo, ruta, tipo, mostrar_en_menu, or
 -- 4.2 ROLES (5 roles del negocio)
 INSERT INTO dbo.rol (nombre, descripcion, activo) VALUES
 ('ADMINISTRADOR', 'Acceso total y gestion de usuarios', 1),
-('JEFE_ALMACEN', 'Supervisa, aprueba salidas y ajusta inventario', 1),
+('JEFE_ALMACEN', 'Supervisa, aprueba salidas, ajusta inventario y gestiona usuarios/roles', 1),
 ('ALMACENERO', 'Ejecuta movimientos fisicos de almacen', 1),
 ('SOLICITANTE', 'Solicita materiales para produccion', 1),
 ('COSTOS', 'Consulta Kardex y reportes valorizados', 1);
@@ -304,7 +354,7 @@ SELECT 2, id_permiso FROM dbo.permiso WHERE codigo IN (
     'ARTICULO_VER','ARTICULO_GESTIONAR','STOCK_AJUSTAR','INGRESO_VER','INGRESO_CREAR',
     'SALIDA_VER','SALIDA_APROBAR','SALIDA_ATENDER','TRANSFER_VER','TRANSFER_CREAR',
     'KARDEX_VER','REPORTE_STOCK_MINIMO','REPORTE_VALORIZADO','REPORTE_VENCIMIENTOS',
-    'MAESTRO_GESTIONAR','PROVEEDOR_GESTIONAR'
+    'MAESTRO_GESTIONAR','PROVEEDOR_GESTIONAR','USUARIO_GESTIONAR','ROL_GESTIONAR'
 );
 
 -- Asignar permisos a ALMACENERO (id_rol = 3)
@@ -374,13 +424,13 @@ INSERT INTO dbo.articulo (codigo_interno, descripcion, id_categoria, id_unidad_m
 ('IN-00301', 'Lubricante Dielectrico Industrial WD-40', 3, 4, 2, 15.00, 30.00),
 ('EP-00401', 'Guantes Dielectricos Clase 00 Certificados', 4, 1, 1, 12.00, 8.00);
 
--- 4.9 LOTES Y KARDEX INICIAL
+-- 4.9 LOTES Y KARDEX INICIAL (estado = DISPONIBLE para coincidir con enum EstadoLote)
 INSERT INTO dbo.lote (codigo_lote, articulo_id, ubicacion_id, cantidad, fecha_ingreso, fecha_vencimiento, estado) VALUES
-('LOT-2026-001', 1, 1, 25.000, CAST(GETDATE() AS DATE), '2027-06-15', 'ACTIVO'),
-('LOT-2026-002', 2, 1, 14.000, CAST(GETDATE() AS DATE), '2028-01-20', 'ACTIVO'),
-('LOT-2026-003', 3, 2, 12.000, CAST(GETDATE() AS DATE), '2026-12-05', 'ACTIVO'),
-('LOT-2026-004', 4, 2, 30.000, CAST(GETDATE() AS DATE), '2026-11-30', 'ACTIVO'),
-('LOT-2026-005', 5, 1,  8.000, CAST(GETDATE() AS DATE), '2027-05-10', 'ACTIVO');
+('LOT-2026-001', 1, 1, 25.000, CAST(GETDATE() AS DATE), '2027-06-15', 'DISPONIBLE'),
+('LOT-2026-002', 2, 1, 14.000, CAST(GETDATE() AS DATE), '2028-01-20', 'DISPONIBLE'),
+('LOT-2026-003', 3, 2, 12.000, CAST(GETDATE() AS DATE), '2026-12-05', 'DISPONIBLE'),
+('LOT-2026-004', 4, 2, 30.000, CAST(GETDATE() AS DATE), '2026-11-30', 'DISPONIBLE'),
+('LOT-2026-005', 5, 1,  8.000, CAST(GETDATE() AS DATE), '2027-05-10', 'DISPONIBLE');
 
 INSERT INTO dbo.kardex (tipo_movimiento, referencia_documento, id_articulo, cantidad, saldo_resultante, id_usuario) VALUES
 ('INGRESO', 'GR-001-00451 (Lote LOT-2026-001)', 1, 25.00, 25.00, 1),

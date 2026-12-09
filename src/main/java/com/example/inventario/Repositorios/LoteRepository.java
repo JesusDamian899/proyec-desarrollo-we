@@ -30,5 +30,14 @@ public interface LoteRepository extends JpaRepository<Lote, Long> {
 
     @EntityGraph(attributePaths = {"articulo", "ubicacion"})
     List<Lote> findAllByOrderByFechaVencimientoAsc();
+
+    @EntityGraph(attributePaths = {"articulo", "ubicacion"})
+    @Query("SELECT l FROM Lote l WHERE l.articulo.idArticulo = :articuloId "
+            + "AND l.cantidad > 0 ORDER BY l.fechaIngreso ASC, l.id ASC")
+    List<Lote> buscarSugerenciaFIFO(@Param("articuloId") Integer articuloId);
+
+    @Query("SELECT DISTINCT l.articulo.idArticulo FROM Lote l "
+            + "WHERE LOWER(l.codigoLote) LIKE LOWER(CONCAT('%', :codigoLote, '%'))")
+    List<Integer> buscarArticuloIdsPorCodigoLote(@Param("codigoLote") String codigoLote);
 }
 

@@ -1,7 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { StoreService } from '../../services/store.service';
 
@@ -20,7 +20,7 @@ import { StoreService } from '../../services/store.service';
     }
     .login-card {
       width: 100%;
-      max-width: 480px;
+      max-width: 500px;
       padding: 2rem;
     }
     .login-brand {
@@ -71,6 +71,13 @@ import { StoreService } from '../../services/store.service';
             <p class="subtitle">Intranet de Gestión de Almacén, Catálogos Maestros y Kardex</p>
           </div>
         </div>
+
+        @if (infoMsg) {
+          <div class="alert alert-warning">
+            <span>{{ infoMsg }}</span>
+            <button type="button" class="btn btn-sm btn-secondary" (click)="infoMsg = null">OK</button>
+          </div>
+        }
 
         @if (errorMsg) {
           <div class="alert alert-error">
@@ -126,7 +133,10 @@ import { StoreService } from '../../services/store.service';
               Jefe Almacén (jefe.almacen)
             </button>
             <button type="button" class="btn btn-sm btn-secondary" (click)="seleccionar('almacenero', 'Almacen2026*')">
-              Almacenero (almacenero)
+              Operario (almacenero)
+            </button>
+            <button type="button" class="btn btn-sm btn-secondary" (click)="seleccionar('solicitante', 'Solicita2026*')">
+              Producción (solicitante)
             </button>
             <button type="button" class="btn btn-sm btn-secondary" (click)="seleccionar('costos', 'Costos2026*')">
               Costos (costos)
@@ -137,17 +147,28 @@ import { StoreService } from '../../services/store.service';
     </div>
   `
 })
-export class LoginComponent {
+export class LoginComponent implements OnInit {
   username = 'admin';
   password = 'Admin2026*';
   cargando = false;
   errorMsg: string | null = null;
+  infoMsg: string | null = null;
 
   constructor(
     private auth: AuthService,
     private store: StoreService,
-    private router: Router
+    private router: Router,
+    private route: ActivatedRoute
   ) {}
+
+  ngOnInit(): void {
+    const motivo = this.route.snapshot.queryParamMap.get('motivo');
+    if (motivo === 'inactividad') {
+      this.infoMsg = 'Tu sesión se cerró automáticamente por inactividad para proteger tu cuenta.';
+    } else if (motivo === 'expirada') {
+      this.infoMsg = 'Tu sesión ha expirado. Por favor, vuelve a iniciar sesión.';
+    }
+  }
 
   seleccionar(user: string, pass: string): void {
     this.username = user;
@@ -157,6 +178,7 @@ export class LoginComponent {
 
   iniciarSesion(): void {
     this.errorMsg = null;
+    this.infoMsg = null;
     this.cargando = true;
     this.auth.login(this.username.trim(), this.password).subscribe({
       next: (res) => {

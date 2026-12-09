@@ -275,5 +275,183 @@ class InventarioApplicationTests {
                 .andExpect(status().isOk());
         mockMvc.perform(get("/seguridad"))
                 .andExpect(status().isOk());
+        mockMvc.perform(get("/solicitudes"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/ajustes"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/reportes"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void allNewFunctionalRequirementsWorkEndToEnd() throws Exception {
+        LoginResponse admin = servicioAuth.login(new LoginRequest("admin", "Admin2026*"));
+        String bearerAdmin = "Bearer " + admin.token();
+
+        LoginResponse solicitante = servicioAuth.login(new LoginRequest("solicitante", "Solicita2026*"));
+        String bearerSol = "Bearer " + solicitante.token();
+
+        // RF-02: Crear, modificar y eliminar rol
+        Long permisoVerId = servicioPermiso.listar().get(0).idPermiso();
+        RolResponse rolCreado = servicioRol.guardar(new RolRequest(
+                "SUPERVISOR_CALIDAD", "Rol temporal de prueba", Set.of(permisoVerId)));
+        assertNotNull(rolCreado.idRol());
+        assertEquals("SUPERVISOR_CALIDAD", rolCreado.nombre());
+
+        RolResponse rolEditado = servicioRol.actualizar(rolCreado.idRol(), new RolRequest(
+                "SUPERVISOR_CALIDAD_V2", "Descripcion actualizada", Set.of(permisoVerId)));
+        assertEquals("SUPERVISOR_CALIDAD_V2", rolEditado.nombre());
+
+        servicioRol.eliminar(rolCreado.idRol());
+        assertTrue(servicioRol.listar().stream().noneMatch(r -> r.idRol().equals(rolCreado.idRol())));
+
+        // RF-03: Crear y modificar usuario
+        Long rolAlmaceneroId = servicioRol.listar().stream()
+                .filter(r -> "ALMACENERO".equals(r.nombre()))
+                .findFirst().orElseThrow().idRol();
+        UsuarioResponse usrCreado = servicioUsuario.guardar(new UsuarioRequest(
+                "operario.test", "Clave2026*", "Operario Prueba", "op.test@andina.com", Set.of(rolAlmaceneroId)));
+        UsuarioResponse usrEditado = servicioUsuario.actualizar(usrCreado.idUsuario(), new UsuarioUpdateRequest(
+                "Operario Prueba Editado", "op.test2@andina.com", "NuevaClave2026*", true, Set.of(rolAlmaceneroId)));
+        assertEquals("Operario Prueba Editado", usrEditado.nombreCompleto());
+        assertEquals("op.test2@andina.com", usrEditado.email());
+
+        // RF-06: Busqueda de articulos por lote
+        mockMvc.perform(get("/api/articulos/buscar?lote=LOT-2026-001").header("Authorization", bearerAdmin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].codigoInterno").value("EL-00101"));
+
+        // RF-07: Ingreso multi-articulo con proveedor, documento y fecha de recepcion
+        Articulo art1 = articuloService.listarTodos().get(0);
+        Ubicacion ub1 = ubicacionService.listarTodas().get(0);
+        Proveedor prov1 = proveedorService.listarTodos().get(0);
+        String bodyMulti = """
+                {
+                  "proveedorId": %d,
+                  "documentoReferencia": "GR-MULTI-2026",
+                  "items": [
+                    {
+                      "articuloId": %d,
+                      "codigoLote": "LOT-MULTI-01",
+                      "cantidad": 6.00,
+                      "fechaVencimiento": "%s",
+                      "ubicacionId": %d
+                    }
+                  ]
+                }
+                """.formatted(prov1.getIdProveedor(), art1.getIdArticulo(), LocalDate.now().plusMonths(12), ub1.getId());
+        mockMvc.perform(post("/api/almacen/ingresos/multiple")
+                        .header("Authorization", bearerAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bodyMulti))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$[0].codigoLote").value("LOT-MULTI-01"));
+
+        // RF-10: Sugerencia FIFO ordenada por fechaIngreso mas antigua primero
+        mockMvc.perform(get("/api/almacen/lotes/fifo/" + art1.getIdArticulo()).header("Authorization", bearerAdmin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].codigoLote").isNotEmpty());
+
+        // RF-09: Solicitudes de Produccion (crear como solicitante -> atender FIFO y rechazar)
+        String solJson = """
+                {
+                  "ordenProduccion": "OP-TEST-RF09",
+                  "observacion": "Prueba de solicitud",
+                  "items": [{ "articuloId": %d, "cantidadSolicitada": 2.00 }]
+                }
+                """.formatted(art1.getIdArticulo());
+        String solResp = mockMvc.perform(post("/api/solicitudes")
+                        .header("Authorization", bearerSol)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(solJson))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.estado").value("PENDIENTE"))
+                .andReturn().getResponse().getContentAsString();
+        int idSolAtender = Integer.parseInt(solResp.replaceAll(".*\"idSolicitud\":(\\d+).*", "$1"));
+
+        // Atender solicitud -> ejecuta salida FIFO y cambia a ATENDIDA
+        mockMvc.perform(post("/api/solicitudes/" + idSolAtender + "/atender")
+                        .header("Authorization", bearerAdmin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("ATENDIDA"));
+
+        // Crear otra solicitud y rechazarla -> RECHAZADA
+        String solResp2 = mockMvc.perform(post("/api/solicitudes")
+                        .header("Authorization", bearerSol)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(solJson))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        int idSolRechazar = Integer.parseInt(solResp2.replaceAll(".*\"idSolicitud\":(\\d+).*", "$1"));
+
+        mockMvc.perform(post("/api/solicitudes/" + idSolRechazar + "/rechazar")
+                        .header("Authorization", bearerAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"motivoRechazo\":\"Orden reprogramada\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("RECHAZADA"))
+                .andExpect(jsonPath("$.motivoRechazo").value("Orden reprogramada"));
+
+        // RF-13: Indicadores del panel de control
+        mockMvc.perform(get("/api/reportes/resumen").header("Authorization", bearerAdmin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stockTotalUnidades").isNumber())
+                .andExpect(jsonPath("$.movimientosHoy").isNumber());
+
+        // RF-14: Exportacion real en PDF (%PDF-) y Excel (.xlsx -> PK)
+        byte[] stockPdf = mockMvc.perform(get("/api/reportes/stock/pdf").header("Authorization", bearerAdmin))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        assertTrue(stockPdf.length > 100);
+        assertEquals('%', (char) stockPdf[0]);
+        assertEquals('P', (char) stockPdf[1]);
+
+        byte[] stockXlsx = mockMvc.perform(get("/api/reportes/stock/excel").header("Authorization", bearerAdmin))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        assertTrue(stockXlsx.length > 100);
+        assertEquals('P', (char) stockXlsx[0]);
+        assertEquals('K', (char) stockXlsx[1]);
+
+        byte[] movsPdf = mockMvc.perform(get("/api/reportes/movimientos/pdf?inicio=2025-01-01&fin=2027-12-31")
+                        .header("Authorization", bearerAdmin))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        assertEquals('%', (char) movsPdf[0]);
+
+        byte[] movsXlsx = mockMvc.perform(get("/api/reportes/movimientos/excel?inicio=2025-01-01&fin=2027-12-31")
+                        .header("Authorization", bearerAdmin))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        assertEquals('P', (char) movsXlsx[0]);
+
+        // RF-15: Conteo de inventario fisico, calculo de diferencia y documento de ajuste PDF
+        BigDecimal stockAntes = articuloService.obtenerPorId(art1.getIdArticulo()).orElseThrow().getStockActual();
+        BigDecimal conteoFisico = stockAntes.add(new BigDecimal("3.00"));
+        String ajusteJson = """
+                {
+                  "motivo": "Conteo ciclico mensual",
+                  "observaciones": "Sobrante verificado en estante A1",
+                  "items": [{ "articuloId": %d, "stockFisico": %s }]
+                }
+                """.formatted(art1.getIdArticulo(), conteoFisico.toPlainString());
+
+        String ajusteResp = mockMvc.perform(post("/api/ajustes")
+                        .header("Authorization", bearerAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ajusteJson))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.codigoDocumento").isNotEmpty())
+                .andExpect(jsonPath("$.detalles[0].diferencia").value(3.0))
+                .andReturn().getResponse().getContentAsString();
+        int idAjuste = Integer.parseInt(ajusteResp.replaceAll(".*\"idAjuste\":(\\d+).*", "$1"));
+
+        BigDecimal stockDespues = articuloService.obtenerPorId(art1.getIdArticulo()).orElseThrow().getStockActual();
+        assertEquals(0, conteoFisico.compareTo(stockDespues));
+
+        byte[] ajustePdf = mockMvc.perform(get("/api/ajustes/" + idAjuste + "/pdf").header("Authorization", bearerAdmin))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        assertEquals('%', (char) ajustePdf[0]);
     }
 }

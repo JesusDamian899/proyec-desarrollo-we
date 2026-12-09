@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../services/api.service';
 import { AuthService } from '../../services/auth.service';
 import { StoreService } from '../../services/store.service';
-import { Articulo } from '../../models/inventario.models';
+import { Articulo, Lote } from '../../models/inventario.models';
 
 @Component({
   selector: 'app-articulos',
@@ -83,6 +83,7 @@ import { Articulo } from '../../models/inventario.models';
                 id="art-min"
                 name="stockMinimo"
                 type="number"
+                min="0"
                 step="0.01"
                 class="form-control mono"
                 [(ngModel)]="form.stockMinimo"
@@ -91,16 +92,23 @@ import { Articulo } from '../../models/inventario.models';
             </div>
 
             <div class="form-field">
-              <label for="art-actual">Stock Inicial / Actual</label>
+              <label for="art-actual">
+                {{ editandoId ? 'Stock Actual (solo lectura)' : 'Stock Inicial' }}
+              </label>
               <input
                 id="art-actual"
                 name="stockActual"
                 type="number"
+                min="0"
                 step="0.01"
                 class="form-control mono"
                 [(ngModel)]="form.stockActual"
+                [disabled]="!!editandoId"
                 required
               />
+              @if (editandoId) {
+                <span class="text-muted">Usa Ingresos, Salidas o Ajustes para modificar stock.</span>
+              }
             </div>
 
             <div class="form-field form-actions-end">
@@ -112,16 +120,39 @@ import { Articulo } from '../../models/inventario.models';
         </div>
       }
 
+      <!-- RF-06: Búsqueda y filtrado por código, descripción, lote o categoría con stock en tiempo real -->
       <div class="card">
         <div class="section-head">
           <h2>Listado Maestro de Artículos ({{ filtrados().length }})</h2>
           <div class="filter-bar">
             <input
+              id="art-filtro-texto"
               type="text"
               class="form-control"
-              placeholder="Buscar por código, descripción o categoría..."
+              placeholder="Buscar por código, descripción o lote..."
               [ngModel]="busqueda()"
               (ngModelChange)="busqueda.set($event)"
+            />
+            <select
+              id="art-filtro-cat"
+              class="form-control"
+              style="min-width: 190px;"
+              [ngModel]="categoriaFiltro()"
+              (ngModelChange)="categoriaFiltro.set($event)"
+            >
+              <option [ngValue]="0">Todas las categorías</option>
+              @for (c of store.categorias(); track c.idCategoria) {
+                <option [ngValue]="c.idCategoria">{{ c.nombre }}</option>
+              }
+            </select>
+            <input
+              id="art-filtro-lote"
+              type="text"
+              class="form-control mono"
+              style="min-width: 170px;"
+              placeholder="Filtrar por lote..."
+              [ngModel]="loteFiltro()"
+              (ngModelChange)="loteFiltro.set($event)"
             />
             <label class="checkbox-inline">
               <input
@@ -138,14 +169,12 @@ import { Articulo } from '../../models/inventario.models';
           <table class="data-table">
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Código Interno</th>
+                <th>Código</th>
                 <th>Descripción</th>
                 <th>Categoría</th>
-                <th>Unidad</th>
-                <th>Ubicación</th>
-                <th>Stock Actual</th>
-                <th>Stock Mín.</th>
+                <th>Ubic.</th>
+                <th>Lotes Activos</th>
+                <th>Stock / Mín.</th>
                 <th>Estado</th>
                 @if (auth.hasPermiso('ARTICULO_GESTIONAR')) {
                   <th>Acciones</th>
@@ -155,14 +184,23 @@ import { Articulo } from '../../models/inventario.models';
             <tbody>
               @for (art of filtrados(); track art.idArticulo) {
                 <tr>
-                  <td class="mono">#{{ art.idArticulo }}</td>
                   <td class="mono"><strong>{{ art.codigoInterno }}</strong></td>
                   <td>{{ art.descripcion }}</td>
                   <td>{{ art.categoria?.nombre }}</td>
-                  <td class="mono">{{ art.unidadMedida?.abreviatura }}</td>
                   <td class="mono">{{ art.ubicacion?.codigo || '-' }}</td>
-                  <td class="mono"><strong>{{ art.stockActual }}</strong></td>
-                  <td class="mono">{{ art.stockMinimo }}</td>
+                  <td>
+                    <div class="chip-list">
+                      @for (l of lotesDeArticulo(art.idArticulo!); track l.id) {
+                        <span class="badge badge-info mono">{{ l.codigoLote }} ({{ l.cantidadDisponible }})</span>
+                      } @empty {
+                        <span class="text-muted">Sin lotes</span>
+                      }
+                    </div>
+                  </td>
+                  <td class="mono">
+                    <strong>{{ art.stockActual }}</strong> {{ art.unidadMedida?.abreviatura }}
+                    <div class="text-muted">Mín: {{ art.stockMinimo }}</div>
+                  </td>
                   <td>
                     @if (art.stockActual <= art.stockMinimo) {
                       <span class="badge badge-danger">BAJO STOCK</span>
@@ -181,6 +219,12 @@ import { Articulo } from '../../models/inventario.models';
                     </td>
                   }
                 </tr>
+              } @empty {
+                <tr>
+                  <td colspan="8" class="text-muted" style="text-align: center; padding: 1.5rem;">
+                    No se encontraron artículos que coincidan con los filtros seleccionados.
+                  </td>
+                </tr>
               }
             </tbody>
           </table>
@@ -191,19 +235,41 @@ import { Articulo } from '../../models/inventario.models';
 })
 export class ArticulosComponent {
   readonly busqueda = signal<string>('');
+  readonly categoriaFiltro = signal<number>(0);
+  readonly loteFiltro = signal<string>('');
   readonly soloBajoStock = signal<boolean>(false);
+
+  readonly lotesPorArticuloMap = computed(() => {
+    const mapa = new Map<number, Lote[]>();
+    for (const l of this.store.lotes()) {
+      const artId = l.articulo?.idArticulo ?? l.articuloId;
+      if (!artId) continue;
+      const lista = mapa.get(artId) ?? [];
+      lista.push(l);
+      mapa.set(artId, lista);
+    }
+    return mapa;
+  });
 
   readonly filtrados = computed(() => {
     const q = this.busqueda().trim().toLowerCase();
+    const catId = Number(this.categoriaFiltro() || 0);
+    const loteQ = this.loteFiltro().trim().toLowerCase();
     const bajo = this.soloBajoStock();
+    const mapaLotes = this.lotesPorArticuloMap();
+
     return this.store.articulos().filter((a) => {
+      const lotesArt = a.idArticulo ? mapaLotes.get(a.idArticulo) ?? [] : [];
       const cumpleTexto =
         !q ||
         a.codigoInterno.toLowerCase().includes(q) ||
         a.descripcion.toLowerCase().includes(q) ||
-        (a.categoria?.nombre?.toLowerCase().includes(q) ?? false);
-      const cumpleStock = !bajo || a.stockActual <= a.stockMinimo;
-      return cumpleTexto && cumpleStock;
+        (a.categoria?.nombre?.toLowerCase().includes(q) ?? false) ||
+        lotesArt.some((l) => l.codigoLote.toLowerCase().includes(q));
+      const cumpleCat = !catId || a.categoria?.idCategoria === catId;
+      const cumpleLote = !loteQ || lotesArt.some((l) => l.codigoLote.toLowerCase().includes(loteQ));
+      const cumpleStock = !bajo || Number(a.stockActual) <= Number(a.stockMinimo);
+      return cumpleTexto && cumpleCat && cumpleLote && cumpleStock;
     });
   });
 
@@ -233,6 +299,10 @@ export class ArticulosComponent {
     });
   }
 
+  lotesDeArticulo(articuloId: number): Lote[] {
+    return (this.lotesPorArticuloMap().get(articuloId) ?? []).filter((l) => l.cantidadDisponible > 0);
+  }
+
   guardar(): void {
     this.store.limpiarMensajes();
     const payload: Partial<Articulo> = {
@@ -243,9 +313,11 @@ export class ArticulosComponent {
       ubicacion: this.form.ubicacionId
         ? { id: Number(this.form.ubicacionId), nombre: '', codigo: '', tipo: '' }
         : null,
-      stockMinimo: Number(this.form.stockMinimo),
-      stockActual: Number(this.form.stockActual)
+      stockMinimo: Number(this.form.stockMinimo)
     };
+    if (!this.editandoId) {
+      payload.stockActual = Number(this.form.stockActual);
+    }
 
     const obs = this.editandoId
       ? this.api.actualizarArticulo(this.editandoId, payload)

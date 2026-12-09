@@ -92,11 +92,24 @@ public class ArticuloService {
 
         resolverRelaciones(articulo);
 
+        if (articulo.getCategoria() == null) {
+            throw new IllegalArgumentException("La categoria del articulo es obligatoria.");
+        }
+        if (articulo.getUnidadMedida() == null) {
+            throw new IllegalArgumentException("La unidad de medida del articulo es obligatoria.");
+        }
+
         if (articulo.getStockActual() == null) {
             articulo.setStockActual(BigDecimal.ZERO);
         }
         if (articulo.getStockMinimo() == null) {
             articulo.setStockMinimo(BigDecimal.ZERO);
+        }
+        if (articulo.getStockActual().compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("El stock inicial no puede ser negativo.");
+        }
+        if (articulo.getStockMinimo().compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("El stock minimo no puede ser negativo.");
         }
 
         Articulo guardado = articuloRepository.save(articulo);
@@ -163,6 +176,9 @@ public class ArticuloService {
                 articuloExistente.setUbicacion(datosActualizados.getUbicacion());
             }
             if (datosActualizados.getStockMinimo() != null) {
+                if (datosActualizados.getStockMinimo().compareTo(BigDecimal.ZERO) < 0) {
+                    throw new IllegalArgumentException("El stock minimo no puede ser negativo.");
+                }
                 articuloExistente.setStockMinimo(datosActualizados.getStockMinimo());
             }
 
@@ -181,7 +197,35 @@ public class ArticuloService {
 
     @Transactional(readOnly = true)
     public List<Articulo> buscarPorDescripcion(String texto) {
-        return articuloRepository.findByDescripcionContainingIgnoreCase(texto);
+        return buscarArticulos(texto, null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Articulo> buscarArticulos(String texto, Integer categoriaId, String lote) {
+        String q = texto != null ? texto.trim().toLowerCase() : "";
+        String loteQ = lote != null ? lote.trim().toLowerCase() : "";
+
+        java.util.Set<Integer> idsPorLoteDirecto = loteQ.isEmpty()
+                ? null
+                : new java.util.HashSet<>(loteRepository.buscarArticuloIdsPorCodigoLote(loteQ));
+        java.util.Set<Integer> idsPorLoteEnTexto = q.isEmpty()
+                ? java.util.Set.of()
+                : new java.util.HashSet<>(loteRepository.buscarArticuloIdsPorCodigoLote(q));
+
+        return articuloRepository.findAll().stream()
+                .filter(a -> categoriaId == null
+                        || (a.getCategoria() != null && categoriaId.equals(a.getCategoria().getIdCategoria())))
+                .filter(a -> idsPorLoteDirecto == null || idsPorLoteDirecto.contains(a.getIdArticulo()))
+                .filter(a -> {
+                    if (q.isEmpty()) return true;
+                    boolean matchCodigo = a.getCodigoInterno() != null && a.getCodigoInterno().toLowerCase().contains(q);
+                    boolean matchDesc = a.getDescripcion() != null && a.getDescripcion().toLowerCase().contains(q);
+                    boolean matchCat = a.getCategoria() != null && a.getCategoria().getNombre() != null
+                            && a.getCategoria().getNombre().toLowerCase().contains(q);
+                    boolean matchLote = idsPorLoteEnTexto.contains(a.getIdArticulo());
+                    return matchCodigo || matchDesc || matchCat || matchLote;
+                })
+                .toList();
     }
 
     @Transactional(readOnly = true)

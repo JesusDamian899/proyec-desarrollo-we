@@ -73,15 +73,19 @@ public class AlmacenService {
             proveedor = proveedorRepository.findAll().stream().findFirst().orElse(null);
         }
 
+        LocalDateTime fechaRecepcion = solicitud.fechaRecepcion() != null
+                ? solicitud.fechaRecepcion()
+                : LocalDateTime.now();
+
         Lote lote = loteRepository.findByArticulo_IdArticuloAndCodigoLoteAndUbicacion_Id(
                         solicitud.articuloId(), solicitud.codigoLote(), solicitud.ubicacionId())
                 .orElseGet(Lote::new);
 
         if (lote.getId() == null) {
             lote.setArticulo(articulo);
-            lote.setCodigoLote(solicitud.codigoLote());
+            lote.setCodigoLote(solicitud.codigoLote().trim());
             lote.setCantidad(BigDecimal.ZERO);
-            lote.setFechaIngreso(LocalDate.now());
+            lote.setFechaIngreso(fechaRecepcion.toLocalDate());
         }
         lote.setUbicacion(ubicacion);
         lote.setFechaVencimiento(solicitud.fechaVencimiento());
@@ -93,6 +97,7 @@ public class AlmacenService {
 
         MovimientoInventario movimiento = crearMovimiento(
                 TipoMovimiento.INGRESO, articulo, lote, solicitud.cantidad(), null, ubicacion);
+        movimiento.setFechaMovimiento(fechaRecepcion);
         movimiento = movimientoRepository.save(movimiento);
 
         String docRef = (solicitud.documentoReferencia() != null && !solicitud.documentoReferencia().isBlank())
@@ -104,7 +109,7 @@ public class AlmacenService {
             IngresoCabecera cabecera = new IngresoCabecera();
             cabecera.setProveedor(proveedor);
             cabecera.setDocumentoReferencia(docRef);
-            cabecera.setFechaRecepcion(LocalDateTime.now());
+            cabecera.setFechaRecepcion(fechaRecepcion);
             cabecera.setUsuario(usuarioActual);
             cabecera.setEstado("COMPLETADO");
 
@@ -112,7 +117,7 @@ public class AlmacenService {
             detalle.setIngresoCabecera(cabecera);
             detalle.setArticulo(articulo);
             detalle.setCantidadRecibida(solicitud.cantidad());
-            detalle.setNumeroLote(solicitud.codigoLote());
+            detalle.setNumeroLote(solicitud.codigoLote().trim());
             detalle.setFechaVencimiento(solicitud.fechaVencimiento().atStartOfDay());
             cabecera.getDetalles().add(detalle);
             ingresoCabeceraRepository.save(cabecera);
@@ -121,6 +126,78 @@ public class AlmacenService {
         }
 
         return MovimientoResponseDTO.desde(movimiento);
+    }
+
+    @Transactional
+    public List<MovimientoResponseDTO> registrarIngresoMultiple(IngresoLoteMultipleRequestDTO solicitud) {
+        Proveedor proveedor = proveedorRepository.findById(solicitud.proveedorId())
+                .orElseThrow(() -> new RecursoNoEncontradoException("Proveedor no encontrado"));
+        LocalDateTime fechaRecepcion = solicitud.fechaRecepcion() != null
+                ? solicitud.fechaRecepcion()
+                : LocalDateTime.now();
+        String docRef = solicitud.documentoReferencia().trim();
+
+        Usuario usuarioActual = obtenerUsuarioActual();
+        IngresoCabecera cabecera = null;
+        if (usuarioActual != null) {
+            cabecera = new IngresoCabecera();
+            cabecera.setProveedor(proveedor);
+            cabecera.setDocumentoReferencia(docRef);
+            cabecera.setFechaRecepcion(fechaRecepcion);
+            cabecera.setUsuario(usuarioActual);
+            cabecera.setEstado("COMPLETADO");
+        }
+
+        List<MovimientoResponseDTO> resultado = new java.util.ArrayList<>();
+        for (IngresoLoteMultipleRequestDTO.ItemIngresoDTO item : solicitud.items()) {
+            Articulo articulo = articuloRepository.findById(item.articuloId())
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Articulo no encontrado: " + item.articuloId()));
+            Ubicacion ubicacion = ubicacionRepository.findById(item.ubicacionId())
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Ubicacion no encontrada: " + item.ubicacionId()));
+
+            String codigoLote = item.codigoLote().trim();
+            Lote lote = loteRepository.findByArticulo_IdArticuloAndCodigoLoteAndUbicacion_Id(
+                            item.articuloId(), codigoLote, item.ubicacionId())
+                    .orElseGet(Lote::new);
+            if (lote.getId() == null) {
+                lote.setArticulo(articulo);
+                lote.setCodigoLote(codigoLote);
+                lote.setCantidad(BigDecimal.ZERO);
+                lote.setFechaIngreso(fechaRecepcion.toLocalDate());
+            }
+            lote.setUbicacion(ubicacion);
+            lote.setFechaVencimiento(item.fechaVencimiento());
+            lote.setCantidad(lote.getCantidad().add(item.cantidad()));
+            lote.setEstado(EstadoLote.DISPONIBLE);
+            lote = loteRepository.save(lote);
+
+            actualizarStockActual(articulo, item.cantidad());
+
+            MovimientoInventario mov = crearMovimiento(
+                    TipoMovimiento.INGRESO, articulo, lote, item.cantidad(), null, ubicacion);
+            mov.setFechaMovimiento(fechaRecepcion);
+            mov = movimientoRepository.save(mov);
+            resultado.add(MovimientoResponseDTO.desde(mov));
+
+            if (cabecera != null) {
+                IngresoDetalle detalle = new IngresoDetalle();
+                detalle.setIngresoCabecera(cabecera);
+                detalle.setArticulo(articulo);
+                detalle.setCantidadRecibida(item.cantidad());
+                detalle.setNumeroLote(codigoLote);
+                detalle.setFechaVencimiento(item.fechaVencimiento().atStartOfDay());
+                cabecera.getDetalles().add(detalle);
+
+                registrarEnKardex(articulo, "INGRESO", docRef + " (" + codigoLote + ")",
+                        item.cantidad(), articulo.getStockActual(), usuarioActual);
+            }
+        }
+
+        if (cabecera != null) {
+            ingresoCabeceraRepository.save(cabecera);
+        }
+
+        return resultado;
     }
 
     @Transactional
@@ -261,6 +338,18 @@ public class AlmacenService {
             loteRepository.save(nuevoLote);
         }
 
+        // Reflejar la reubicacion fisica en el articulo si ya no queda stock en su ubicacion principal
+        Articulo artTransferido = lote.getArticulo();
+        if (artTransferido.getUbicacion() != null && artTransferido.getUbicacion().getId().equals(origen.getId())) {
+            boolean quedaStockEnOrigen = loteRepository.buscarSugerenciaFIFO(artTransferido.getIdArticulo())
+                    .stream()
+                    .anyMatch(l -> l.getUbicacion() != null && l.getUbicacion().getId().equals(origen.getId()));
+            if (!quedaStockEnOrigen) {
+                artTransferido.setUbicacion(destino);
+                articuloRepository.save(artTransferido);
+            }
+        }
+
         MovimientoInventario movimiento = crearMovimiento(
                 TipoMovimiento.TRANSFERENCIA, lote.getArticulo(), lote,
                 solicitud.cantidad(), origen, destino);
@@ -322,6 +411,17 @@ public class AlmacenService {
     }
 
     @Transactional(readOnly = true)
+    public List<LoteResponseDTO> sugerirLotesFIFO(Integer articuloId) {
+        if (!articuloRepository.existsById(articuloId)) {
+            throw new RecursoNoEncontradoException("Articulo no encontrado");
+        }
+        return loteRepository.buscarSugerenciaFIFO(articuloId)
+                .stream()
+                .map(LoteResponseDTO::desde)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public List<MovimientoResponseDTO> listarMovimientos() {
         return movimientoRepository.findAllByOrderByFechaMovimientoDesc()
                 .stream()
@@ -376,11 +476,14 @@ public class AlmacenService {
 
     private void registrarEnKardex(Articulo articulo, String tipoMovimiento, String referencia,
                                    BigDecimal cantidad, BigDecimal saldoResultante, Usuario usuario) {
+        String refSegura = (referencia == null || referencia.isBlank())
+                ? "MOV-ALMACEN"
+                : (referencia.length() > 50 ? referencia.substring(0, 50) : referencia);
         Kardex kardex = new Kardex();
         kardex.setArticulo(articulo);
         kardex.setFechaMovimiento(LocalDateTime.now());
         kardex.setTipoMovimiento(tipoMovimiento);
-        kardex.setReferenciaDocumento(referencia);
+        kardex.setReferenciaDocumento(refSegura);
         kardex.setCantidad(cantidad);
         kardex.setSaldoResultante(saldoResultante);
         kardex.setUsuario(usuario);

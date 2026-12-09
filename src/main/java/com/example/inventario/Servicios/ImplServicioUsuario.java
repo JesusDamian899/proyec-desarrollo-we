@@ -2,6 +2,7 @@ package com.example.inventario.Servicios;
 
 import com.example.inventario.DTOs.UsuarioRequest;
 import com.example.inventario.DTOs.UsuarioResponse;
+import com.example.inventario.DTOs.UsuarioUpdateRequest;
 import com.example.inventario.Entidades.Rol;
 import com.example.inventario.Entidades.Usuario;
 import com.example.inventario.Excepciones.RecursoNoEncontradoException;
@@ -56,6 +57,40 @@ public class ImplServicioUsuario implements ServicioUsuario {
         usuario.setNombreCompleto(peticion.nombreCompleto().trim());
         usuario.setEmail(email);
         usuario.setRoles(resolverRoles(peticion.rolesIds()));
+
+        return aDto(repositorio.save(usuario));
+    }
+
+    @Override
+    @Transactional
+    public UsuarioResponse actualizar(Long id, UsuarioUpdateRequest peticion) {
+        Usuario usuario = repositorio.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("El usuario " + id + " no existe"));
+
+        String email = (peticion.email() != null && !peticion.email().isBlank())
+                ? peticion.email().trim()
+                : null;
+        if (email != null) {
+            repositorio.findByEmailIgnoreCase(email).ifPresent(otro -> {
+                if (!otro.getIdUsuario().equals(id)) {
+                    throw new ReglaNegocioException("El correo '" + email + "' ya pertenece a otro usuario");
+                }
+            });
+        }
+
+        usuario.setNombreCompleto(peticion.nombreCompleto().trim());
+        usuario.setEmail(email);
+        usuario.setRoles(resolverRoles(peticion.rolesIds()));
+
+        if (peticion.activo() != null) {
+            usuario.setActivo(peticion.activo());
+        }
+        if (peticion.password() != null && !peticion.password().isBlank()) {
+            if (peticion.password().length() < 8) {
+                throw new IllegalArgumentException("La nueva contrasena debe tener al menos 8 caracteres");
+            }
+            usuario.setPasswordHash(encoder.encode(peticion.password()));
+        }
 
         return aDto(repositorio.save(usuario));
     }

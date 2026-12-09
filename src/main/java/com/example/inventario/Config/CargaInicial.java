@@ -1,6 +1,7 @@
 package com.example.inventario.Config;
 
 import com.example.inventario.DTOs.IngresoStockRequestDTO;
+import com.example.inventario.DTOs.SolicitudMaterialRequestDTO;
 import com.example.inventario.Entidades.Articulo;
 import com.example.inventario.Entidades.Categoria;
 import com.example.inventario.Entidades.Permiso;
@@ -16,9 +17,11 @@ import com.example.inventario.Repositorios.ProveedorRepository;
 import com.example.inventario.Repositorios.RepositorioPermiso;
 import com.example.inventario.Repositorios.RepositorioRol;
 import com.example.inventario.Repositorios.RepositorioUsuario;
+import com.example.inventario.Repositorios.SolicitudMaterialRepository;
 import com.example.inventario.Repositorios.UbicacionRepository;
 import com.example.inventario.Repositorios.UnidadMedidaRepository;
 import com.example.inventario.Servicios.AlmacenService;
+import com.example.inventario.Servicios.SolicitudMaterialService;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -47,7 +50,9 @@ public class CargaInicial {
                                   UbicacionRepository repoUbicacion,
                                   ProveedorRepository repoProveedor,
                                   ArticuloRepository repoArticulo,
+                                  SolicitudMaterialRepository repoSolicitud,
                                   AlmacenService almacenService,
+                                  SolicitudMaterialService solicitudService,
                                   PasswordEncoder passwordEncoder) {
         return args -> {
 
@@ -85,12 +90,13 @@ public class CargaInicial {
                 crearRol(repoRol, "ADMINISTRADOR", "Acceso total y gestion de usuarios",
                         new HashSet<>(p.values()));
 
-                crearRol(repoRol, "JEFE_ALMACEN", "Supervisa, aprueba salidas y ajusta inventario",
+                crearRol(repoRol, "JEFE_ALMACEN", "Supervisa, aprueba salidas, ajusta inventario y gestiona usuarios/roles",
                         seleccionar(p, "ARTICULO_VER", "ARTICULO_GESTIONAR", "STOCK_AJUSTAR",
                                 "INGRESO_VER", "INGRESO_CREAR", "SALIDA_VER", "SALIDA_APROBAR",
                                 "SALIDA_ATENDER", "TRANSFER_VER", "TRANSFER_CREAR", "KARDEX_VER",
                                 "REPORTE_STOCK_MINIMO", "REPORTE_VALORIZADO", "REPORTE_VENCIMIENTOS",
-                                "MAESTRO_GESTIONAR", "PROVEEDOR_GESTIONAR"));
+                                "MAESTRO_GESTIONAR", "PROVEEDOR_GESTIONAR",
+                                "USUARIO_GESTIONAR", "ROL_GESTIONAR"));
 
                 crearRol(repoRol, "ALMACENERO", "Ejecuta movimientos fisicos de almacen",
                         seleccionar(p, "ARTICULO_VER", "INGRESO_VER", "INGRESO_CREAR",
@@ -181,6 +187,19 @@ public class CargaInicial {
                     almacenService.registrarIngreso(new IngresoStockRequestDTO(
                             a5.getIdArticulo(), "LOT-2026-005", new BigDecimal("8.00"),
                             LocalDate.now().plusMonths(6), ubs.get(0).getId(), provs.get(1 % provs.size()).getIdProveedor(), "GR-001-00455"));
+
+                    if (repoSolicitud.count() == 0) {
+                        repoUsuario.findByUsername("solicitante").ifPresent(solUser ->
+                                solicitudService.crearParaUsuario(
+                                        new SolicitudMaterialRequestDTO(
+                                                "OP-2026-088",
+                                                "Insumos para ensamblaje de tablero electrico linea B",
+                                                List.of(
+                                                        new SolicitudMaterialRequestDTO.ItemSolicitudDTO(a1.getIdArticulo(), new BigDecimal("4.00")),
+                                                        new SolicitudMaterialRequestDTO.ItemSolicitudDTO(a2.getIdArticulo(), new BigDecimal("2.00"))
+                                                )),
+                                        solUser));
+                    }
                 }
             }
         };

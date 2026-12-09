@@ -645,6 +645,35 @@ export class ApiService {
     );
   }
 
+  actualizarUsuario(
+    id: number,
+    payload: {
+      nombreCompleto: string;
+      email: string;
+      password?: string;
+      activo?: boolean;
+      rolesIds: number[];
+    }
+  ): Observable<Usuario> {
+    return this.http.put<Usuario>(`${this.base}/usuarios/${id}`, payload).pipe(
+      map((u) => this.normalizeUsuario(u)),
+      catchError((err) => {
+        if (!this.isServerOffline(err)) return throwError(() => err);
+        const db = this.getDb();
+        const u = db.usuarios.find((x) => (x.id ?? x.idUsuario) === id);
+        if (!u) return this.businessError('Usuario no encontrado.');
+        u.nombreCompleto = payload.nombreCompleto.trim();
+        u.email = payload.email.trim();
+        if (payload.activo !== undefined) u.activo = payload.activo;
+        u.roles = payload.rolesIds
+          .map((rid) => db.roles.find((r) => (r.idRol ?? r.id) === rid))
+          .filter((r): r is Rol => !!r);
+        this.saveDb(db);
+        return of(u);
+      })
+    );
+  }
+
   cambiarEstadoUsuario(id: number, activo: boolean): Observable<Usuario> {
     return this.http.patch<Usuario>(`${this.base}/usuarios/${id}/estado?activo=${activo}`, {}).pipe(
       map((u) => this.normalizeUsuario(u)),
@@ -666,10 +695,69 @@ export class ApiService {
     );
   }
 
+  crearRol(payload: { nombre: string; descripcion: string; permisosIds: number[] }): Observable<Rol> {
+    return this.http.post<Rol>(`${this.base}/roles`, payload).pipe(
+      map((r) => this.normalizeRol(r)),
+      catchError((err) => {
+        if (!this.isServerOffline(err)) return throwError(() => err);
+        const db = this.getDb();
+        const nombre = payload.nombre.trim().toUpperCase().replace(/\s+/g, '_');
+        if (db.roles.some((r) => r.nombre.toUpperCase() === nombre)) {
+          return this.businessError(`Ya existe un rol con el nombre '${nombre}'.`);
+        }
+        const nextId = (db.roles.reduce((m, x) => Math.max(m, x.id || x.idRol || 0), 0) || 0) + 1;
+        const nuevo: Rol = {
+          id: nextId,
+          idRol: nextId,
+          nombre,
+          descripcion: payload.descripcion.trim(),
+          activo: true,
+          permisos: payload.permisosIds.map((pid) => String(pid))
+        };
+        db.roles.push(nuevo);
+        this.saveDb(db);
+        return of(nuevo);
+      })
+    );
+  }
+
+  actualizarRol(
+    id: number,
+    payload: { nombre: string; descripcion: string; permisosIds: number[] }
+  ): Observable<Rol> {
+    return this.http.put<Rol>(`${this.base}/roles/${id}`, payload).pipe(
+      map((r) => this.normalizeRol(r)),
+      catchError((err) => {
+        if (!this.isServerOffline(err)) return throwError(() => err);
+        const db = this.getDb();
+        const r = db.roles.find((x) => (x.id ?? x.idRol) === id);
+        if (!r) return this.businessError('Rol no encontrado.');
+        r.nombre = payload.nombre.trim().toUpperCase().replace(/\s+/g, '_');
+        r.descripcion = payload.descripcion.trim();
+        r.permisos = payload.permisosIds.map((pid) => String(pid));
+        this.saveDb(db);
+        return of(r);
+      })
+    );
+  }
+
+  eliminarRol(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/roles/${id}`).pipe(
+      catchError((err) => {
+        if (!this.isServerOffline(err)) return throwError(() => err);
+        const db = this.getDb();
+        db.roles = db.roles.filter((r) => (r.id ?? r.idRol) !== id);
+        this.saveDb(db);
+        return of(void 0);
+      })
+    );
+  }
+
   listarPermisos(): Observable<Permiso[]> {
-    return this.http
-      .get<Permiso[]>(`${this.base}/permisos`)
-      .pipe(catchError((err) => (this.isServerOffline(err) ? of([]) : throwError(() => err))));
+    return this.http.get<Permiso[]>(`${this.base}/permisos`).pipe(
+      map((list) => list.map((p) => ({ ...p, id: p.idPermiso ?? p.id, idPermiso: p.idPermiso ?? p.id }))),
+      catchError((err) => (this.isServerOffline(err) ? of([]) : throwError(() => err)))
+    );
   }
 
   // ==================== ALMACEN Y KARDEX ====================
@@ -677,6 +765,19 @@ export class ApiService {
     return this.http.get<any[]>(`${this.base}/almacen/lotes`).pipe(
       map((list) => list.map((l) => this.normalizeLote(l))),
       catchError((err) => (this.isServerOffline(err) ? of(this.getDb().lotes) : throwError(() => err)))
+    );
+  }
+
+  sugerirLotesFIFO(articuloId: number): Observable<Lote[]> {
+    return this.http.get<any[]>(`${this.base}/almacen/lotes/fifo/${articuloId}`).pipe(
+      map((list) => list.map((l) => this.normalizeLote(l))),
+      catchError((err) => {
+        if (!this.isServerOffline(err)) return throwError(() => err);
+        const lotes = this.getDb()
+          .lotes.filter((l) => (l.articulo?.idArticulo ?? l.articuloId) === articuloId && l.cantidadDisponible > 0)
+          .sort((a, b) => a.fechaIngreso.localeCompare(b.fechaIngreso) || a.id - b.id);
+        return of(lotes);
+      })
     );
   }
 
@@ -701,6 +802,7 @@ export class ApiService {
     ubicacionDestinoId: number;
     proveedorId?: number | null;
     documentoReferencia?: string | null;
+    fechaRecepcion?: string | null;
   }): Observable<MovimientoResponse> {
     const body = {
       articuloId: payload.articuloId,
@@ -709,7 +811,8 @@ export class ApiService {
       fechaVencimiento: payload.fechaVencimiento || '2027-12-31',
       ubicacionId: payload.ubicacionDestinoId,
       proveedorId: payload.proveedorId,
-      documentoReferencia: payload.documentoReferencia
+      documentoReferencia: payload.documentoReferencia,
+      fechaRecepcion: payload.fechaRecepcion || null
     };
     return this.http.post<MovimientoResponse>(`${this.base}/almacen/ingresos`, body).pipe(
       catchError((err) => {
@@ -724,14 +827,14 @@ export class ApiService {
           articulo: art,
           ubicacion: ub,
           cantidadDisponible: Number(payload.cantidad),
-          fechaIngreso: new Date().toISOString().slice(0, 10),
+          fechaIngreso: (payload.fechaRecepcion || new Date().toISOString()).slice(0, 10),
           fechaVencimiento: payload.fechaVencimiento || null,
           activo: true
         };
         db.lotes.push(nuevoLote);
         db.kardex.unshift({
           idKardex: db.kardex.length + 1,
-          fechaMovimiento: new Date().toISOString(),
+          fechaMovimiento: payload.fechaRecepcion || new Date().toISOString(),
           tipoMovimiento: 'INGRESO',
           referenciaDocumento: `${payload.documentoReferencia || 'GR-001'} (${payload.codigoLote})`,
           articulo: art,
@@ -757,6 +860,21 @@ export class ApiService {
     );
   }
 
+  registrarIngresoMultiple(payload: {
+    proveedorId: number;
+    documentoReferencia: string;
+    fechaRecepcion?: string | null;
+    items: Array<{
+      articuloId: number;
+      codigoLote: string;
+      cantidad: number;
+      fechaVencimiento: string;
+      ubicacionId: number;
+    }>;
+  }): Observable<MovimientoResponse[]> {
+    return this.http.post<MovimientoResponse[]>(`${this.base}/almacen/ingresos/multiple`, payload);
+  }
+
   registrarSalidaFIFO(payload: {
     articuloId: number;
     cantidadRequerida: number;
@@ -771,6 +889,18 @@ export class ApiService {
           return this.businessError(
             `Stock insuficiente para '${art.codigoInterno}'. Disponible: ${art.stockActual}, requerido: ${payload.cantidadRequerida}.`
           );
+        }
+        // Descontar lotes en orden FIFO también en fallback offline
+        let pendiente = Number(payload.cantidadRequerida);
+        const lotesArt = db.lotes
+          .filter((l) => (l.articulo?.idArticulo ?? l.articuloId) === art.idArticulo && l.cantidadDisponible > 0)
+          .sort((a, b) => a.fechaIngreso.localeCompare(b.fechaIngreso) || a.id - b.id);
+        for (const l of lotesArt) {
+          if (pendiente <= 0) break;
+          const desc = Math.min(l.cantidadDisponible, pendiente);
+          l.cantidadDisponible -= desc;
+          if (l.cantidadDisponible === 0) l.activo = false;
+          pendiente -= desc;
         }
         art.stockActual = Number(art.stockActual) - Number(payload.cantidadRequerida);
         db.kardex.unshift({
@@ -790,8 +920,8 @@ export class ApiService {
             tipoMovimiento: 'SALIDA',
             cantidad: Number(payload.cantidadRequerida),
             fechaMovimiento: new Date().toISOString(),
-            loteId: 1,
-            codigoLote: 'LOT-FIFO',
+            loteId: lotesArt[0]?.id ?? 1,
+            codigoLote: lotesArt[0]?.codigoLote ?? 'LOT-FIFO',
             articuloId: art.idArticulo!,
             articuloCodigo: art.codigoInterno,
             articuloDescripcion: art.descripcion
@@ -853,5 +983,96 @@ export class ApiService {
     return this.http
       .get<Kardex[]>(`${this.base}/kardex`)
       .pipe(catchError((err) => (this.isServerOffline(err) ? of(this.getDb().kardex) : throwError(() => err))));
+  }
+
+  // ==================== SOLICITUDES DE PRODUCCION (RF-09) ====================
+  listarSolicitudes(): Observable<any[]> {
+    return this.http.get<any[]>(`${this.base}/solicitudes`);
+  }
+
+  crearSolicitud(payload: {
+    ordenProduccion: string;
+    observacion?: string | null;
+    items: Array<{ articuloId: number; cantidadSolicitada: number }>;
+  }): Observable<any> {
+    return this.http.post<any>(`${this.base}/solicitudes`, payload);
+  }
+
+  atenderSolicitud(idSolicitud: number): Observable<any> {
+    return this.http.post<any>(`${this.base}/solicitudes/${idSolicitud}/atender`, {});
+  }
+
+  rechazarSolicitud(idSolicitud: number, motivoRechazo: string): Observable<any> {
+    return this.http.post<any>(`${this.base}/solicitudes/${idSolicitud}/rechazar`, { motivoRechazo });
+  }
+
+  // ==================== INVENTARIO FISICO Y AJUSTES (RF-15) ====================
+  listarAjustes(): Observable<any[]> {
+    return this.http.get<any[]>(`${this.base}/ajustes`);
+  }
+
+  registrarAjuste(payload: {
+    motivo: string;
+    observaciones?: string | null;
+    items: Array<{ articuloId: number; stockFisico: number }>;
+  }): Observable<any> {
+    return this.http.post<any>(`${this.base}/ajustes`, payload);
+  }
+
+  descargarAjustePdf(idAjuste: number): Observable<Blob> {
+    return this.http.get(`${this.base}/ajustes/${idAjuste}/pdf`, { responseType: 'blob' });
+  }
+
+  // ==================== REPORTES PDF/EXCEL E INDICADORES (RF-13 y RF-14) ====================
+  obtenerResumenDashboard(): Observable<any> {
+    return this.http.get<any>(`${this.base}/reportes/resumen`);
+  }
+
+  listarMovimientosReporte(params: {
+    inicio?: string;
+    fin?: string;
+    tipo?: string;
+    articuloId?: number | null;
+  }): Observable<Kardex[]> {
+    const query = this.buildQuery(params);
+    return this.http.get<Kardex[]>(`${this.base}/reportes/movimientos${query}`);
+  }
+
+  descargarStockPdf(params?: { categoriaId?: number | null; soloBajoStock?: boolean }): Observable<Blob> {
+    const query = this.buildQuery(params || {});
+    return this.http.get(`${this.base}/reportes/stock/pdf${query}`, { responseType: 'blob' });
+  }
+
+  descargarStockExcel(params?: { categoriaId?: number | null; soloBajoStock?: boolean }): Observable<Blob> {
+    const query = this.buildQuery(params || {});
+    return this.http.get(`${this.base}/reportes/stock/excel${query}`, { responseType: 'blob' });
+  }
+
+  descargarMovimientosPdf(params: {
+    inicio?: string;
+    fin?: string;
+    tipo?: string;
+    articuloId?: number | null;
+  }): Observable<Blob> {
+    const query = this.buildQuery(params);
+    return this.http.get(`${this.base}/reportes/movimientos/pdf${query}`, { responseType: 'blob' });
+  }
+
+  descargarMovimientosExcel(params: {
+    inicio?: string;
+    fin?: string;
+    tipo?: string;
+    articuloId?: number | null;
+  }): Observable<Blob> {
+    const query = this.buildQuery(params);
+    return this.http.get(`${this.base}/reportes/movimientos/excel${query}`, { responseType: 'blob' });
+  }
+
+  private buildQuery(params: Record<string, any>): string {
+    const entries = Object.entries(params).filter(
+      ([, v]) => v !== undefined && v !== null && v !== '' && v !== 'TODOS'
+    );
+    if (entries.length === 0) return '';
+    return '?' + entries.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('&');
   }
 }
