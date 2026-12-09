@@ -167,15 +167,19 @@ import { Permiso, Rol, Usuario } from '../../models/inventario.models';
                       <button type="button" class="btn btn-sm btn-secondary" (click)="prepararEdicionUsuario(u)">
                         Editar
                       </button>
-                      <button
-                        type="button"
-                        class="btn btn-sm"
-                        [class.btn-danger]="u.activo"
-                        [class.btn-success]="!u.activo"
-                        (click)="alternarEstado(u)"
-                      >
-                        {{ u.activo ? 'Desactivar' : 'Activar' }}
-                      </button>
+                      @if (u.username !== 'admin' && u.username !== auth.session()?.username) {
+                        <button
+                          type="button"
+                          class="btn btn-sm"
+                          [class.btn-danger]="u.activo"
+                          [class.btn-success]="!u.activo"
+                          (click)="alternarEstado(u)"
+                        >
+                          {{ u.activo ? 'Desactivar' : 'Activar' }}
+                        </button>
+                      } @else {
+                        <span class="badge badge-info">Protegida</span>
+                      }
                     </td>
                   </tr>
                 }

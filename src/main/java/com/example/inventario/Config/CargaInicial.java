@@ -218,6 +218,10 @@ public class CargaInicial {
                 u.setPasswordHash(encoder.encode(rawPassword));
                 requiereActualizar = true;
             }
+            if ("admin".equalsIgnoreCase(username) && !u.isActivo()) {
+                u.setActivo(true);
+                requiereActualizar = true;
+            }
             if (u.getRoles() == null || u.getRoles().isEmpty()) {
                 Set<Rol> rolesActualizados = new HashSet<>();
                 repoRol.findByNombre(rolNombre).ifPresent(rolesActualizados::add);

@@ -9,6 +9,7 @@ import com.example.inventario.Excepciones.RecursoNoEncontradoException;
 import com.example.inventario.Excepciones.ReglaNegocioException;
 import com.example.inventario.Repositorios.RepositorioRol;
 import com.example.inventario.Repositorios.RepositorioUsuario;
+import com.example.inventario.Seguridad.UsuarioActualHelper;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,13 +26,16 @@ public class ImplServicioUsuario implements ServicioUsuario {
     private final RepositorioUsuario repositorio;
     private final RepositorioRol repositorioRol;
     private final PasswordEncoder encoder;
+    private final UsuarioActualHelper usuarioActualHelper;
 
     public ImplServicioUsuario(RepositorioUsuario repositorio,
                                RepositorioRol repositorioRol,
-                               PasswordEncoder encoder) {
+                               PasswordEncoder encoder,
+                               UsuarioActualHelper usuarioActualHelper) {
         this.repositorio = repositorio;
         this.repositorioRol = repositorioRol;
         this.encoder = encoder;
+        this.usuarioActualHelper = usuarioActualHelper;
     }
 
     @Override
@@ -78,6 +82,10 @@ public class ImplServicioUsuario implements ServicioUsuario {
             });
         }
 
+        if (Boolean.FALSE.equals(peticion.activo())) {
+            validarDesactivacionPermitida(usuario);
+        }
+
         usuario.setNombreCompleto(peticion.nombreCompleto().trim());
         usuario.setEmail(email);
         usuario.setRoles(resolverRoles(peticion.rolesIds()));
@@ -101,8 +109,21 @@ public class ImplServicioUsuario implements ServicioUsuario {
         Usuario usuario = repositorio.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException(
                         "El usuario " + id + " no existe"));
+        if (!activo) {
+            validarDesactivacionPermitida(usuario);
+        }
         usuario.setActivo(activo);
         return aDto(repositorio.save(usuario));
+    }
+
+    private void validarDesactivacionPermitida(Usuario objetivo) {
+        if ("admin".equalsIgnoreCase(objetivo.getUsername())) {
+            throw new ReglaNegocioException("No se puede desactivar la cuenta principal de administrador (admin)");
+        }
+        Usuario actual = usuarioActualHelper.obtenerUsuarioActual();
+        if (actual != null && actual.getIdUsuario() != null && actual.getIdUsuario().equals(objetivo.getIdUsuario())) {
+            throw new ReglaNegocioException("No puedes desactivar tu propia cuenta mientras tienes la sesion activa");
+        }
     }
 
     private Set<Rol> resolverRoles(Set<Long> ids) {
