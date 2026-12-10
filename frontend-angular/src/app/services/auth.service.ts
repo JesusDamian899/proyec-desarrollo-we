@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { LoginResponse } from '../models';
+import { LoginRequest, LoginResponse } from '../models';
 
 @Injectable({
   providedIn: 'root'
@@ -29,10 +29,6 @@ export class AuthService {
     private router: Router
   ) {}
 
-  getApiBase(): string {
-    return environment.apiUrl;
-  }
-
   private loadSession(): LoginResponse | null {
     try {
       const raw = localStorage.getItem(this.STORAGE_KEY);
@@ -53,12 +49,9 @@ export class AuthService {
   }
 
   login(username: string, password: string): Observable<LoginResponse> {
-    const cleanUser = username.trim();
+    const payload: LoginRequest = { username: username.trim(), password };
     return this.http
-      .post<LoginResponse>(`${environment.apiUrl}/auth/login`, {
-        username: cleanUser,
-        password
-      })
+      .post<LoginResponse>(`${environment.apiUrl}/auth/login`, payload)
       .pipe(
         tap((res) => {
           localStorage.setItem(this.STORAGE_KEY, JSON.stringify(res));

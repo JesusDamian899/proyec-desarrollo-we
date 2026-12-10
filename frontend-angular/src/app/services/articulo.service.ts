@@ -14,10 +14,6 @@ export class ArticuloService {
     return this.http.get<Articulo[]>(this.base);
   }
 
-  listarBajoStock(): Observable<Articulo[]> {
-    return this.http.get<Articulo[]>(`${this.base}/bajo-stock`);
-  }
-
   crear(payload: Partial<Articulo>): Observable<Articulo> {
     return this.http.post<Articulo>(this.base, payload);
   }

@@ -4,6 +4,7 @@ import { Observable, map } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   IngresoMultiplePayload,
+  IngresoStockPayload,
   Kardex,
   Lote,
   MovimientoResponse,
@@ -60,10 +61,6 @@ export class AlmacenService {
       .pipe(map((list) => list.map((l) => this.normalizeLote(l))));
   }
 
-  listarMovimientos(): Observable<MovimientoResponse[]> {
-    return this.http.get<MovimientoResponse[]>(`${this.base}/almacen/movimientos`);
-  }
-
   listarKardex(): Observable<Kardex[]> {
     return this.http.get<Kardex[]>(`${this.base}/kardex`);
   }
@@ -78,7 +75,7 @@ export class AlmacenService {
     documentoReferencia?: string | null;
     fechaRecepcion?: string | null;
   }): Observable<MovimientoResponse> {
-    const body = {
+    const body: IngresoStockPayload = {
       articuloId: payload.articuloId,
       codigoLote: payload.codigoLote,
       cantidad: payload.cantidad,

@@ -41,9 +41,12 @@ export class SalidaFifoTabComponent {
   ) {
     effect(() => {
       const arts = this.store.articulos();
+      this.store.version();
       if (arts.length > 0 && !this.articuloId()) {
         this.articuloId.set(arts[0].idArticulo!);
         this.cargarSugerenciaFIFO(arts[0].idArticulo!);
+      } else if (this.articuloId()) {
+        this.cargarSugerenciaFIFO(this.articuloId());
       }
     });
   }

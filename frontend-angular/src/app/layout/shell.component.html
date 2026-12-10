@@ -108,8 +108,18 @@
         </p>
       </div>
       <div class="topbar-actions">
-        <button type="button" class="btn btn-secondary" (click)="store.cargarDatos()">
-          Actualizar Datos
+        @if (store.ultimaActualizacion()) {
+          <span class="text-muted mono" style="font-size: 0.78rem;">
+            Sincronizado: {{ store.ultimaActualizacion() | date:'HH:mm:ss' }}
+          </span>
+        }
+        <button
+          type="button"
+          class="btn btn-secondary"
+          [disabled]="store.cargando()"
+          (click)="store.cargarDatos(true)"
+        >
+          {{ store.cargando() ? 'Actualizando...' : 'Actualizar Datos' }}
         </button>
       </div>
     </header>

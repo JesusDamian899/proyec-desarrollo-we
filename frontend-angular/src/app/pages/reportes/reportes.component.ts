@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { FiltroMovimientosReporte, Kardex } from '../../models';
@@ -37,11 +37,18 @@ export class ReportesComponent implements OnInit {
     public auth: AuthService,
     public store: StoreService,
     private reporteApi: ReporteService
-  ) {}
+  ) {
+    effect(() => {
+      const v = this.store.version();
+      if (v > 0 && this.auth.hasAnyPermiso('KARDEX_VER', 'REPORTE_VALORIZADO', 'REPORTE_STOCK_MINIMO')) {
+        this.consultarMovimientos(false);
+      }
+    });
+  }
 
   ngOnInit(): void {
     if (this.auth.hasAnyPermiso('KARDEX_VER', 'REPORTE_VALORIZADO', 'REPORTE_STOCK_MINIMO')) {
-      this.consultarMovimientos();
+      this.consultarMovimientos(false);
     }
   }
 
@@ -54,8 +61,10 @@ export class ReportesComponent implements OnInit {
     };
   }
 
-  consultarMovimientos(): void {
-    this.store.limpiarMensajes();
+  consultarMovimientos(limpiar = true): void {
+    if (limpiar) {
+      this.store.limpiarMensajes();
+    }
     this.reporteApi.listarMovimientos(this.paramsMovimientos()).subscribe({
       next: (data) => this.movimientosVista.set(data),
       error: (err) => this.store.notificarError(this.store.extraerError(err, 'Error al consultar movimientos'))

@@ -5,7 +5,6 @@ import {
   Categoria,
   Kardex,
   Lote,
-  MovimientoResponse,
   Permiso,
   Proveedor,
   ResumenDashboard,
@@ -39,7 +38,6 @@ export class StoreService {
   readonly lotes = signal<Lote[]>([]);
   readonly lotesPorVencer = signal<Lote[]>([]);
   readonly kardex = signal<Kardex[]>([]);
-  readonly movimientos = signal<MovimientoResponse[]>([]);
   readonly solicitudes = signal<SolicitudMaterial[]>([]);
   readonly ajustes = signal<AjusteInventario[]>([]);
   readonly resumen = signal<ResumenDashboard | null>(null);
@@ -47,6 +45,8 @@ export class StoreService {
   readonly mensajeExito = signal<string | null>(null);
   readonly mensajeError = signal<string | null>(null);
   readonly cargando = signal<boolean>(false);
+  readonly version = signal<number>(0);
+  readonly ultimaActualizacion = signal<Date | null>(null);
 
   readonly articulosBajoStock = computed(() =>
     this.articulos().filter((a) => Number(a.stockActual) <= Number(a.stockMinimo))
@@ -80,7 +80,7 @@ export class StoreService {
     private seguridadApi: SeguridadService
   ) {}
 
-  cargarDatos(): void {
+  cargarDatos(mostrarConfirmacion = false): void {
     if (!this.auth.isLoggedIn()) return;
     this.cargando.set(true);
 
@@ -93,8 +93,21 @@ export class StoreService {
       next: (d) => {
         this.articulos.set(d);
         this.cargando.set(false);
+        const ahora = new Date();
+        this.ultimaActualizacion.set(ahora);
+        this.version.update((v) => v + 1);
+        if (mostrarConfirmacion) {
+          this.notificarExito(
+            `Datos sincronizados con el servidor (${ahora.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}).`
+          );
+        }
       },
-      error: () => this.cargando.set(false)
+      error: (err) => {
+        this.cargando.set(false);
+        if (mostrarConfirmacion) {
+          this.notificarError(this.extraerError(err, 'No se pudo sincronizar con el servidor.'));
+        }
+      }
     });
 
     this.reporteApi.obtenerResumenDashboard().subscribe({
@@ -124,8 +137,6 @@ export class StoreService {
     } else {
       this.kardex.set([]);
     }
-
-    this.almacenApi.listarMovimientos().subscribe({ next: (d) => this.movimientos.set(d), error: () => {} });
 
     if (
       this.auth.hasAnyPermiso(
@@ -186,10 +197,10 @@ export class StoreService {
     this.lotes.set([]);
     this.lotesPorVencer.set([]);
     this.kardex.set([]);
-    this.movimientos.set([]);
     this.solicitudes.set([]);
     this.ajustes.set([]);
     this.resumen.set(null);
+    this.ultimaActualizacion.set(null);
     this.limpiarMensajes();
   }
 
