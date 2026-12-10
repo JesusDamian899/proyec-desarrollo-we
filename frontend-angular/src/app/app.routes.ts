@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { anyPermisoGuard, authGuard, guestGuard, permisoGuard } from './guards/auth.guard';
+import { anyPermisoGuard, authGuard, guestGuard, permisoGuard } from './guards';
 import { ShellComponent } from './layout/shell.component';
 
 export const routes: Routes = [

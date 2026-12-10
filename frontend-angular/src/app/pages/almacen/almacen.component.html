@@ -1,0 +1,47 @@
+<div class="page-stack">
+  <div class="tab-bar">
+    @if (auth.hasPermiso('INGRESO_CREAR')) {
+      <button type="button" class="tab-btn" [class.active]="tab() === 'ingresos'" (click)="tab.set('ingresos')">
+        1. Ingreso de Materiales (Lotes)
+      </button>
+    }
+    @if (auth.hasAnyPermiso('SALIDA_ATENDER', 'SALIDA_APROBAR', 'SOLICITUD_CREAR')) {
+      <button type="button" class="tab-btn" [class.active]="tab() === 'salidas'" (click)="tab.set('salidas')">
+        2. Salida a Producción (FIFO)
+      </button>
+    }
+    @if (auth.hasPermiso('TRANSFER_CREAR')) {
+      <button type="button" class="tab-btn" [class.active]="tab() === 'transferencias'" (click)="tab.set('transferencias')">
+        3. Transferencias entre Ubicaciones
+      </button>
+    }
+    <button type="button" class="tab-btn" [class.active]="tab() === 'lotes'" (click)="tab.set('lotes')">
+      Lotes y Ubicaciones ({{ lotesDisponiblesCount() }})
+    </button>
+    @if (auth.hasPermiso('KARDEX_VER')) {
+      <button type="button" class="tab-btn" [class.active]="tab() === 'kardex'" (click)="tab.set('kardex')">
+        Kardex Cronológico ({{ store.kardex().length }})
+      </button>
+    }
+  </div>
+
+  @if (tab() === 'ingresos' && auth.hasPermiso('INGRESO_CREAR')) {
+    <app-ingreso-tab />
+  }
+
+  @if (tab() === 'salidas' && auth.hasAnyPermiso('SALIDA_ATENDER', 'SALIDA_APROBAR', 'SOLICITUD_CREAR')) {
+    <app-salida-fifo-tab />
+  }
+
+  @if (tab() === 'transferencias' && auth.hasPermiso('TRANSFER_CREAR')) {
+    <app-transferencia-tab />
+  }
+
+  @if (tab() === 'lotes') {
+    <app-lotes-tab />
+  }
+
+  @if (tab() === 'kardex' && auth.hasPermiso('KARDEX_VER')) {
+    <app-kardex-tab />
+  }
+</div>

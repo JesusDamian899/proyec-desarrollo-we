@@ -1,0 +1,32 @@
+<div class="page-stack">
+  <div class="tab-bar">
+    @if (auth.hasPermiso('USUARIO_GESTIONAR')) {
+      <button
+        type="button"
+        class="tab-btn"
+        [class.active]="tabActiva() === 'usuarios'"
+        (click)="tabActiva.set('usuarios')"
+      >
+        Gestión de Usuarios ({{ store.usuarios().length }})
+      </button>
+    }
+    @if (auth.hasPermiso('ROL_GESTIONAR')) {
+      <button
+        type="button"
+        class="tab-btn"
+        [class.active]="tabActiva() === 'roles'"
+        (click)="tabActiva.set('roles')"
+      >
+        Gestión de Roles y Permisos ({{ store.roles().length }})
+      </button>
+    }
+  </div>
+
+  @if (tabActiva() === 'usuarios' && auth.hasPermiso('USUARIO_GESTIONAR')) {
+    <app-usuarios-panel />
+  }
+
+  @if (tabActiva() === 'roles' && auth.hasPermiso('ROL_GESTIONAR')) {
+    <app-roles-panel />
+  }
+</div>

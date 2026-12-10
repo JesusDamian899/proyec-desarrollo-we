@@ -1,0 +1,70 @@
+<div class="card">
+  <div class="section-head">
+    <h2>Transferencia de Materiales entre Ubicaciones Internas</h2>
+  </div>
+  <form (ngSubmit)="ejecutarTransferencia()" class="form-grid">
+    <div class="form-field" style="grid-column: span 2;">
+      <label for="trf-lote">Lote con Stock Disponible</label>
+      <select
+        id="trf-lote"
+        name="trfLote"
+        class="form-control"
+        [ngModel]="loteId()"
+        (ngModelChange)="alCambiarLote($event)"
+      >
+        @for (l of lotesDisponibles(); track l.id) {
+          <option [ngValue]="l.id">
+            {{ l.codigoLote }} — {{ l.articulo?.codigoInterno }} ({{ l.articulo?.descripcion }}) · Saldo: {{ l.cantidadDisponible }} en {{ l.ubicacion?.codigo }}
+          </option>
+        }
+      </select>
+    </div>
+
+    <div class="form-field">
+      <label>Ubicación de Origen (Actual)</label>
+      <input type="text" class="form-control mono" [value]="ubicacionOrigenLabel()" disabled />
+    </div>
+
+    <div class="form-field">
+      <label for="trf-dest">Ubicación de Destino</label>
+      <select id="trf-dest" name="trfDest" class="form-control" [(ngModel)]="form.ubicacionDestinoId">
+        @for (ub of ubicacionesDestino(); track ub.id) {
+          <option [ngValue]="ub.id">{{ ub.codigo }} — {{ ub.nombre }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="form-field">
+      <label for="trf-cant">Cantidad a Transferir</label>
+      <input
+        id="trf-cant"
+        name="trfCant"
+        type="number"
+        min="0.01"
+        step="0.01"
+        class="form-control mono"
+        [(ngModel)]="form.cantidad"
+        required
+      />
+    </div>
+
+    <div class="form-field">
+      <label for="trf-motivo">Motivo de Reubicación</label>
+      <input
+        id="trf-motivo"
+        name="trfMotivo"
+        type="text"
+        class="form-control"
+        [(ngModel)]="form.motivo"
+        placeholder="Ej. Reubicación a estante principal"
+        required
+      />
+    </div>
+
+    <div class="form-field form-actions-end">
+      <button type="submit" class="btn btn-primary" [disabled]="lotesDisponibles().length === 0">
+        Registrar Transferencia
+      </button>
+    </div>
+  </form>
+</div>

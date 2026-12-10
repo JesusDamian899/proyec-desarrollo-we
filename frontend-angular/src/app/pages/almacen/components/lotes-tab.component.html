@@ -1,0 +1,46 @@
+<div class="card">
+  <div class="section-head">
+    <h2>Inventario Físico por Lote y Ubicación ({{ lotesActivosCount() }} lotes con saldo)</h2>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Lote</th>
+          <th>Artículo</th>
+          <th>Ubicación Física</th>
+          <th>Ingreso / Venc.</th>
+          <th>Saldo</th>
+          <th>Estado</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (l of store.lotes(); track l.id) {
+          <tr>
+            <td class="mono"><strong>{{ l.codigoLote }}</strong></td>
+            <td class="cell-wrap">
+              <strong class="mono">{{ l.articulo?.codigoInterno }}</strong>
+              <div class="text-muted">{{ l.articulo?.descripcion }}</div>
+            </td>
+            <td class="cell-wrap">
+              <span class="badge badge-info mono">{{ l.ubicacion?.codigo }}</span>
+              <div class="text-muted">{{ l.ubicacion?.nombre }}</div>
+            </td>
+            <td class="mono">
+              <div>Ing: {{ l.fechaIngreso }}</div>
+              <div class="text-muted">Venc: {{ l.fechaVencimiento || '-' }}</div>
+            </td>
+            <td class="mono"><strong>{{ l.cantidadDisponible }}</strong></td>
+            <td>
+              @if (l.cantidadDisponible > 0) {
+                <span class="badge badge-success">DISPONIBLE</span>
+              } @else {
+                <span class="badge badge-danger">AGOTADO</span>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>

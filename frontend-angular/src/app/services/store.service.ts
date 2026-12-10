@@ -1,6 +1,4 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { ApiService } from './api.service';
-import { AuthService } from './auth.service';
 import {
   AjusteInventario,
   Articulo,
@@ -16,7 +14,15 @@ import {
   Ubicacion,
   UnidadMedida,
   Usuario
-} from '../models/inventario.models';
+} from '../models';
+import { AjusteService } from './ajuste.service';
+import { AlmacenService } from './almacen.service';
+import { ArticuloService } from './articulo.service';
+import { AuthService } from './auth.service';
+import { CatalogoService } from './catalogo.service';
+import { ReporteService } from './reporte.service';
+import { SeguridadService } from './seguridad.service';
+import { SolicitudService } from './solicitud.service';
 
 @Injectable({
   providedIn: 'root'
@@ -64,20 +70,26 @@ export class StoreService {
   );
 
   constructor(
-    private api: ApiService,
-    private auth: AuthService
+    private auth: AuthService,
+    private catalogoApi: CatalogoService,
+    private articuloApi: ArticuloService,
+    private almacenApi: AlmacenService,
+    private solicitudApi: SolicitudService,
+    private ajusteApi: AjusteService,
+    private reporteApi: ReporteService,
+    private seguridadApi: SeguridadService
   ) {}
 
   cargarDatos(): void {
     if (!this.auth.isLoggedIn()) return;
     this.cargando.set(true);
 
-    this.api.listarCategorias().subscribe({ next: (d) => this.categorias.set(d), error: () => {} });
-    this.api.listarUnidades().subscribe({ next: (d) => this.unidades.set(d), error: () => {} });
-    this.api.listarUbicaciones().subscribe({ next: (d) => this.ubicaciones.set(d), error: () => {} });
-    this.api.listarProveedores().subscribe({ next: (d) => this.proveedores.set(d), error: () => {} });
+    this.catalogoApi.listarCategorias().subscribe({ next: (d) => this.categorias.set(d), error: () => {} });
+    this.catalogoApi.listarUnidades().subscribe({ next: (d) => this.unidades.set(d), error: () => {} });
+    this.catalogoApi.listarUbicaciones().subscribe({ next: (d) => this.ubicaciones.set(d), error: () => {} });
+    this.catalogoApi.listarProveedores().subscribe({ next: (d) => this.proveedores.set(d), error: () => {} });
 
-    this.api.listarArticulos().subscribe({
+    this.articuloApi.listar().subscribe({
       next: (d) => {
         this.articulos.set(d);
         this.cargando.set(false);
@@ -85,35 +97,35 @@ export class StoreService {
       error: () => this.cargando.set(false)
     });
 
-    this.api.obtenerResumenDashboard().subscribe({
+    this.reporteApi.obtenerResumenDashboard().subscribe({
       next: (d) => this.resumen.set(d),
       error: () => {}
     });
 
     if (this.auth.hasPermiso('USUARIO_GESTIONAR')) {
-      this.api.listarUsuarios().subscribe({ next: (d) => this.usuarios.set(d), error: () => {} });
+      this.seguridadApi.listarUsuarios().subscribe({ next: (d) => this.usuarios.set(d), error: () => {} });
     } else {
       this.usuarios.set([]);
     }
 
     if (this.auth.hasPermiso('ROL_GESTIONAR')) {
-      this.api.listarRoles().subscribe({ next: (d) => this.roles.set(d), error: () => {} });
-      this.api.listarPermisos().subscribe({ next: (d) => this.permisos.set(d), error: () => {} });
+      this.seguridadApi.listarRoles().subscribe({ next: (d) => this.roles.set(d), error: () => {} });
+      this.seguridadApi.listarPermisos().subscribe({ next: (d) => this.permisos.set(d), error: () => {} });
     } else {
       this.roles.set([]);
       this.permisos.set([]);
     }
 
-    this.api.listarLotesActivos().subscribe({ next: (d) => this.lotes.set(d), error: () => {} });
-    this.api.listarLotesPorVencer().subscribe({ next: (d) => this.lotesPorVencer.set(d), error: () => {} });
+    this.almacenApi.listarLotesActivos().subscribe({ next: (d) => this.lotes.set(d), error: () => {} });
+    this.almacenApi.listarLotesPorVencer().subscribe({ next: (d) => this.lotesPorVencer.set(d), error: () => {} });
 
     if (this.auth.hasPermiso('KARDEX_VER')) {
-      this.api.listarKardex().subscribe({ next: (d) => this.kardex.set(d), error: () => {} });
+      this.almacenApi.listarKardex().subscribe({ next: (d) => this.kardex.set(d), error: () => {} });
     } else {
       this.kardex.set([]);
     }
 
-    this.api.listarMovimientos().subscribe({ next: (d) => this.movimientos.set(d), error: () => {} });
+    this.almacenApi.listarMovimientos().subscribe({ next: (d) => this.movimientos.set(d), error: () => {} });
 
     if (
       this.auth.hasAnyPermiso(
@@ -124,13 +136,13 @@ export class StoreService {
         'SALIDA_APROBAR'
       )
     ) {
-      this.api.listarSolicitudes().subscribe({ next: (d) => this.solicitudes.set(d), error: () => {} });
+      this.solicitudApi.listar().subscribe({ next: (d) => this.solicitudes.set(d), error: () => {} });
     } else {
       this.solicitudes.set([]);
     }
 
     if (this.auth.hasPermiso('STOCK_AJUSTAR')) {
-      this.api.listarAjustes().subscribe({ next: (d) => this.ajustes.set(d), error: () => {} });
+      this.ajusteApi.listar().subscribe({ next: (d) => this.ajustes.set(d), error: () => {} });
     } else {
       this.ajustes.set([]);
     }
@@ -181,10 +193,10 @@ export class StoreService {
     this.limpiarMensajes();
   }
 
-  extraerError(err: any, fallback: string): string {
+  extraerError(err: { error?: { mensaje?: string } | string; message?: string } | null | undefined, fallback: string): string {
     if (!err) return fallback;
     if (typeof err.error === 'string' && err.error.trim().length > 0) return err.error;
-    if (err.error?.mensaje) return err.error.mensaje;
+    if (err.error && typeof err.error === 'object' && err.error.mensaje) return err.error.mensaje;
     if (err.message) return err.message;
     return fallback;
   }

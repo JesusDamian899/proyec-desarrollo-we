@@ -1,0 +1,106 @@
+<div class="two-col-layout">
+  <div class="card">
+    <div class="section-head">
+      <h2>Despacho / Salida de Materiales a Producción (FIFO)</h2>
+    </div>
+    <form (ngSubmit)="ejecutarSalidaFIFO()" class="stack-form">
+      <div class="form-field">
+        <label for="sal-art">Artículo a Despachar</label>
+        <select
+          id="sal-art"
+          name="salArt"
+          class="form-control"
+          [ngModel]="articuloId()"
+          (ngModelChange)="alCambiarArticulo($event)"
+        >
+          @for (a of store.articulos(); track a.idArticulo) {
+            <option [ngValue]="a.idArticulo">
+              {{ a.codigoInterno }} — {{ a.descripcion }} (Stock: {{ a.stockActual }} {{ a.unidadMedida?.abreviatura }})
+            </option>
+          }
+        </select>
+      </div>
+      <div class="two-inputs">
+        <div class="form-field">
+          <label for="sal-cant">Cantidad Requerida</label>
+          <input
+            id="sal-cant"
+            name="salCant"
+            type="number"
+            min="0.01"
+            step="0.01"
+            class="form-control mono"
+            [ngModel]="cantidad()"
+            (ngModelChange)="cantidad.set(+$event)"
+            required
+          />
+        </div>
+        <div class="form-field">
+          <label for="sal-op">Orden de Producción</label>
+          <input
+            id="sal-op"
+            name="salOp"
+            type="text"
+            class="form-control mono"
+            [(ngModel)]="ordenProduccion"
+            placeholder="OP-2026-105"
+            required
+          />
+        </div>
+      </div>
+
+      @if (stockInsuficiente()) {
+        <div class="alert alert-error" style="margin-bottom: 0;">
+          <span>
+            Stock insuficiente: disponible {{ stockDisponible() }}, solicitado {{ cantidad() }}.
+          </span>
+        </div>
+      }
+
+      <button
+        type="submit"
+        class="btn btn-primary"
+        [disabled]="stockInsuficiente() || cantidad() <= 0"
+      >
+        Confirmar Salida FIFO y Descontar Stock
+      </button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="section-head">
+      <h2>Sugerencia Automática FIFO (Lote Más Antiguo Primero)</h2>
+      <span class="badge badge-info">Criterio PEPS / FIFO</span>
+    </div>
+    <div class="fifo-box">
+      <div class="fifo-box-title">
+        <span>Plan de consumo sugerido por fecha de ingreso</span>
+        <span class="mono">Disponible: {{ stockDisponible() }}</span>
+      </div>
+      @for (plan of planConsumoFIFO(); track plan.lote.id; let idx = $index) {
+        <div class="fifo-item">
+          <div>
+            <span class="badge badge-info mono" style="margin-right: 0.4rem;">#{{ idx + 1 }}</span>
+            <strong class="mono">{{ plan.lote.codigoLote }}</strong>
+            <div class="text-muted">
+              Ingreso: {{ plan.lote.fechaIngreso }} · Ubic: {{ plan.lote.ubicacion?.codigo || '-' }}
+              @if (plan.lote.fechaVencimiento) {
+                · Vence: {{ plan.lote.fechaVencimiento }}
+              }
+            </div>
+          </div>
+          <div style="text-align: right;">
+            <div class="mono">Disp: <strong>{{ plan.lote.cantidadDisponible }}</strong></div>
+            @if (plan.aConsumir > 0) {
+              <span class="badge badge-warning mono">Descontar: -{{ plan.aConsumir }}</span>
+            } @else {
+              <span class="text-muted">En reserva</span>
+            }
+          </div>
+        </div>
+      } @empty {
+        <div class="text-muted">No hay lotes disponibles con saldo positivo para este artículo.</div>
+      }
+    </div>
+  </div>
+</div>

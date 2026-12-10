@@ -12,7 +12,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/kardex")
-@CrossOrigin(origins = "*")
 public class KardexController {
 
     private final KardexService kardexService;

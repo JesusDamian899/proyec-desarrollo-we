@@ -16,7 +16,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping({"/api/almacen", "/api"})
-@CrossOrigin(origins = "*")
 public class AlmacenController {
 
     private final AlmacenService almacenService;

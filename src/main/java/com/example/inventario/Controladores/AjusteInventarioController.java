@@ -17,7 +17,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/ajustes")
-@CrossOrigin(origins = "*")
 public class AjusteInventarioController {
 
     private final AjusteInventarioService ajusteService;

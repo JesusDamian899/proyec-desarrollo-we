@@ -1,0 +1,83 @@
+<div class="login-wrapper">
+  <div class="login-card card">
+    <div class="login-brand">
+      <div class="brand-badge">EA</div>
+      <div>
+        <h1>Electromecánica Andina S.A.C.</h1>
+        <p class="subtitle">Intranet de Gestión de Almacén, Catálogos Maestros y Kardex</p>
+      </div>
+    </div>
+
+    @if (infoMsg) {
+      <div class="alert alert-warning">
+        <span>{{ infoMsg }}</span>
+        <button type="button" class="btn btn-sm btn-secondary" (click)="infoMsg = null">OK</button>
+      </div>
+    }
+
+    @if (errorMsg) {
+      <div class="alert alert-error">
+        <span>{{ errorMsg }}</span>
+        <button type="button" class="btn btn-sm btn-secondary" (click)="errorMsg = null">Cerrar</button>
+      </div>
+    }
+
+    <form (ngSubmit)="iniciarSesion()" class="login-form">
+      <div class="form-field">
+        <label for="login-username">Usuario corporativo</label>
+        <input
+          id="login-username"
+          name="username"
+          type="text"
+          class="form-control"
+          [(ngModel)]="username"
+          placeholder="Ej. admin"
+          required
+        />
+      </div>
+
+      <div class="form-field">
+        <label for="login-password">Contraseña</label>
+        <input
+          id="login-password"
+          name="password"
+          type="password"
+          class="form-control"
+          [(ngModel)]="password"
+          placeholder="••••••••"
+          required
+        />
+      </div>
+
+      <button
+        id="btn-login-submit"
+        type="submit"
+        class="btn btn-primary btn-full"
+        [disabled]="cargando"
+      >
+        {{ cargando ? 'Verificando credenciales...' : 'Ingresar a la Intranet' }}
+      </button>
+    </form>
+
+    <div class="demo-credentials">
+      <span class="demo-title">Acceso rápido por perfil corporativo:</span>
+      <div class="demo-buttons">
+        <button type="button" class="btn btn-sm btn-secondary" (click)="seleccionar('admin', 'Admin2026*')">
+          Administrador (admin)
+        </button>
+        <button type="button" class="btn btn-sm btn-secondary" (click)="seleccionar('jefe.almacen', 'Jefe2026*')">
+          Jefe Almacén (jefe.almacen)
+        </button>
+        <button type="button" class="btn btn-sm btn-secondary" (click)="seleccionar('almacenero', 'Almacen2026*')">
+          Operario (almacenero)
+        </button>
+        <button type="button" class="btn btn-sm btn-secondary" (click)="seleccionar('solicitante', 'Solicita2026*')">
+          Producción (solicitante)
+        </button>
+        <button type="button" class="btn btn-sm btn-secondary" (click)="seleccionar('costos', 'Costos2026*')">
+          Costos (costos)
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

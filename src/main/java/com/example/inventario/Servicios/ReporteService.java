@@ -9,21 +9,9 @@ import com.example.inventario.Repositorios.ArticuloRepository;
 import com.example.inventario.Repositorios.KardexRepository;
 import com.example.inventario.Repositorios.LoteRepository;
 import com.example.inventario.Repositorios.SolicitudMaterialRepository;
-import com.lowagie.text.Document;
-import com.lowagie.text.Element;
-import com.lowagie.text.Font;
-import com.lowagie.text.FontFactory;
-import com.lowagie.text.PageSize;
-import com.lowagie.text.Paragraph;
-import com.lowagie.text.Phrase;
-import com.lowagie.text.pdf.PdfPCell;
-import com.lowagie.text.pdf.PdfPTable;
-import com.lowagie.text.pdf.PdfWriter;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.awt.Color;
-import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -37,9 +25,6 @@ public class ReporteService {
 
     private static final DateTimeFormatter FMT_FECHA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private static final DateTimeFormatter FMT_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final Color COLOR_PRIMARIO = new Color(29, 78, 216);
-    private static final Color COLOR_FONDO_ALT = new Color(248, 250, 252);
-    private static final Color COLOR_BORDE = new Color(203, 213, 225);
 
     private final ArticuloRepository articuloRepository;
     private final KardexRepository kardexRepository;
@@ -71,9 +56,8 @@ public class ReporteService {
                 .count();
 
         LocalDate hoy = LocalDate.now();
-        LocalDateTime inicioHoy = hoy.atStartOfDay();
-        LocalDateTime finHoy = hoy.atTime(LocalTime.MAX);
-        List<Kardex> movsHoy = kardexRepository.findByFechaMovimientoBetweenOrderByFechaMovimientoDescIdKardexDesc(inicioHoy, finHoy);
+        List<Kardex> movsHoy = kardexRepository.findByFechaMovimientoBetweenOrderByFechaMovimientoDescIdKardexDesc(
+                hoy.atStartOfDay(), hoy.atTime(LocalTime.MAX));
 
         long ingresosHoy = movsHoy.stream().filter(k -> "INGRESO".equalsIgnoreCase(k.getTipoMovimiento())).count();
         long salidasHoy = movsHoy.stream().filter(k -> "SALIDA".equalsIgnoreCase(k.getTipoMovimiento())).count();
@@ -86,16 +70,9 @@ public class ReporteService {
         long lotesPorVencer = loteRepository.buscarProximosAVencer(hoy, hoy.plusDays(30)).size();
 
         return new ResumenDashboardDTO(
-                articulos.size(),
-                stockTotal,
-                bajoMinimo,
-                movsHoy.size(),
-                ingresosHoy,
-                salidasHoy,
-                transferenciasHoy,
-                ajustesHoy,
-                solicitudesPendientes,
-                lotesPorVencer
+                articulos.size(), stockTotal, bajoMinimo, movsHoy.size(),
+                ingresosHoy, salidasHoy, transferenciasHoy, ajustesHoy,
+                solicitudesPendientes, lotesPorVencer
         );
     }
 
@@ -162,9 +139,7 @@ public class ReporteService {
         return ExcelWorkbookBuilder.buildSingleSheet(
                 "Stock Actual",
                 "ElectroMecánica Andina S.A.C. — Reporte de Stock Actual",
-                sub,
-                headers,
-                rows);
+                sub, headers, rows);
     }
 
     @Transactional(readOnly = true)
@@ -197,12 +172,9 @@ public class ReporteService {
                 + "   |   Stock Total: " + totalUnidades + " unidades"
                 + (soloBajoStock ? "   |   Solo bajo mínimo" : "");
 
-        return construirTablaPdf(
+        return PdfReportBuilder.buildTablePdf(
                 "ElectroMecánica Andina S.A.C. — Reporte de Stock Actual",
-                sub,
-                headers,
-                widths,
-                rows);
+                sub, headers, widths, rows);
     }
 
     @Transactional(readOnly = true)
@@ -227,17 +199,14 @@ public class ReporteService {
             ));
         }
 
-        String rango = construirTextoRango(inicio, fin);
         String sub = "Emitido: " + LocalDateTime.now().format(FMT_FECHA_HORA)
-                + " | Periodo: " + rango
+                + " | Periodo: " + construirTextoRango(inicio, fin)
                 + " | Registros: " + movs.size();
 
         return ExcelWorkbookBuilder.buildSingleSheet(
                 "Movimientos Kardex",
                 "ElectroMecánica Andina S.A.C. — Reporte de Movimientos de Inventario",
-                sub,
-                headers,
-                rows);
+                sub, headers, rows);
     }
 
     @Transactional(readOnly = true)
@@ -266,12 +235,9 @@ public class ReporteService {
                 + "   |   Periodo: " + construirTextoRango(inicio, fin)
                 + "   |   Total movimientos: " + movs.size();
 
-        return construirTablaPdf(
+        return PdfReportBuilder.buildTablePdf(
                 "ElectroMecánica Andina S.A.C. — Reporte de Movimientos de Inventario",
-                sub,
-                headers,
-                widths,
-                rows);
+                sub, headers, widths, rows);
     }
 
     public byte[] generarAjustePdf(AjusteInventario ajuste) {
@@ -301,89 +267,15 @@ public class ReporteService {
                 + (ajuste.getObservaciones() != null && !ajuste.getObservaciones().isBlank()
                 ? "\nObservaciones: " + ajuste.getObservaciones() : "");
 
-        return construirTablaPdf(
+        return PdfReportBuilder.buildTablePdf(
                 "ElectroMecánica Andina S.A.C. — Documento de Ajuste de Inventario Físico",
-                sub,
-                headers,
-                widths,
-                rows);
+                sub, headers, widths, rows);
     }
 
     private String construirTextoRango(LocalDate inicio, LocalDate fin) {
-        if (inicio != null && fin != null) {
-            return inicio.format(FMT_FECHA) + " al " + fin.format(FMT_FECHA);
-        }
-        if (inicio != null) {
-            return "Desde " + inicio.format(FMT_FECHA);
-        }
-        if (fin != null) {
-            return "Hasta " + fin.format(FMT_FECHA);
-        }
+        if (inicio != null && fin != null) return inicio.format(FMT_FECHA) + " al " + fin.format(FMT_FECHA);
+        if (inicio != null) return "Desde " + inicio.format(FMT_FECHA);
+        if (fin != null) return "Hasta " + fin.format(FMT_FECHA);
         return "Histórico completo";
-    }
-
-    private byte[] construirTablaPdf(String titulo,
-                                     String subtitulo,
-                                     List<String> headers,
-                                     float[] widths,
-                                     List<List<String>> rows) {
-        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Document doc = new Document(PageSize.A4.rotate(), 28, 28, 32, 32);
-            PdfWriter.getInstance(doc, out);
-            doc.open();
-
-            Font fontTitulo = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 14, new Color(15, 23, 42));
-            Font fontSub = FontFactory.getFont(FontFactory.HELVETICA, 9, new Color(71, 85, 105));
-            Font fontHeader = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, Color.WHITE);
-            Font fontCell = FontFactory.getFont(FontFactory.HELVETICA, 8.5f, new Color(15, 23, 42));
-
-            Paragraph pTitulo = new Paragraph(titulo, fontTitulo);
-            pTitulo.setSpacingAfter(4f);
-            doc.add(pTitulo);
-
-            Paragraph pSub = new Paragraph(subtitulo, fontSub);
-            pSub.setSpacingAfter(12f);
-            doc.add(pSub);
-
-            PdfPTable table = new PdfPTable(widths);
-            table.setWidthPercentage(100);
-            table.setHeaderRows(1);
-
-            for (String h : headers) {
-                PdfPCell cell = new PdfPCell(new Phrase(h, fontHeader));
-                cell.setBackgroundColor(COLOR_PRIMARIO);
-                cell.setBorderColor(COLOR_PRIMARIO);
-                cell.setPadding(6f);
-                cell.setHorizontalAlignment(Element.ALIGN_LEFT);
-                table.addCell(cell);
-            }
-
-            if (rows.isEmpty()) {
-                PdfPCell empty = new PdfPCell(new Phrase("No se encontraron registros para los criterios seleccionados.", fontSub));
-                empty.setColspan(headers.size());
-                empty.setPadding(10f);
-                empty.setBorderColor(COLOR_BORDE);
-                empty.setHorizontalAlignment(Element.ALIGN_CENTER);
-                table.addCell(empty);
-            } else {
-                for (int i = 0; i < rows.size(); i++) {
-                    List<String> row = rows.get(i);
-                    Color bg = (i % 2 == 1) ? COLOR_FONDO_ALT : Color.WHITE;
-                    for (String val : row) {
-                        PdfPCell cell = new PdfPCell(new Phrase(val != null ? val : "", fontCell));
-                        cell.setBackgroundColor(bg);
-                        cell.setBorderColor(COLOR_BORDE);
-                        cell.setPadding(5f);
-                        table.addCell(cell);
-                    }
-                }
-            }
-
-            doc.add(table);
-            doc.close();
-            return out.toByteArray();
-        } catch (Exception e) {
-            throw new IllegalStateException("Error al generar el documento PDF", e);
-        }
     }
 }

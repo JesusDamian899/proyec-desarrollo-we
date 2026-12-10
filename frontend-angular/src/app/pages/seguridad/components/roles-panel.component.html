@@ -1,0 +1,129 @@
+<div class="card">
+  <div class="section-head">
+    <h2>{{ editandoRolId ? 'Modificar Rol #' + editandoRolId : 'Crear Nuevo Rol del Sistema' }}</h2>
+    @if (editandoRolId) {
+      <button type="button" class="btn btn-sm btn-secondary" (click)="cancelarEdicion()">
+        Cancelar Edición
+      </button>
+    }
+  </div>
+
+  <form (ngSubmit)="guardar()" class="stack-form">
+    <div class="form-grid">
+      <div class="form-field">
+        <label for="rol-nombre">Nombre del Rol (Ej. OPERARIO_ALMACEN, PRODUCCION)</label>
+        <input
+          id="rol-nombre"
+          name="rolNombre"
+          type="text"
+          class="form-control mono"
+          [(ngModel)]="formRol.nombre"
+          [disabled]="editandoRolNombre === 'ADMINISTRADOR'"
+          placeholder="Ej. OPERARIO_ALMACEN"
+          required
+        />
+      </div>
+      <div class="form-field">
+        <label for="rol-desc">Descripción del Perfil</label>
+        <input
+          id="rol-desc"
+          name="rolDescripcion"
+          type="text"
+          class="form-control"
+          [(ngModel)]="formRol.descripcion"
+          placeholder="Responsabilidades y alcance del rol..."
+        />
+      </div>
+      <div class="form-field form-actions-end">
+        <button type="submit" class="btn btn-primary">
+          {{ editandoRolId ? 'Guardar Cambios del Rol' : 'Registrar Rol' }}
+        </button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-head" style="margin-bottom: 0.4rem;">
+        <label style="font-size: 0.82rem; font-weight: 700; color: var(--text-secondary);">
+          Permisos Habilitados ({{ permisosSeleccionados().size }} seleccionados)
+        </label>
+        <div class="section-actions">
+          <button type="button" class="btn btn-sm btn-secondary" (click)="seleccionarTodos()">
+            Marcar todos
+          </button>
+          <button type="button" class="btn btn-sm btn-secondary" (click)="limpiarSeleccion()">
+            Limpiar selección
+          </button>
+        </div>
+      </div>
+
+      <div class="perm-module-grid">
+        @for (grupo of permisosPorModulo(); track grupo.modulo) {
+          <div class="perm-module-card">
+            <div class="perm-module-title">{{ grupo.modulo }}</div>
+            <div class="perm-list">
+              @for (p of grupo.permisos; track p.id) {
+                <label class="checkbox-inline" style="font-size: 0.8rem;">
+                  <input
+                    type="checkbox"
+                    [checked]="permisosSeleccionados().has(p.id!)"
+                    (change)="alternarPermiso(p.id!)"
+                  />
+                  <span>{{ p.nombre }}</span>
+                </label>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="section-head">
+    <h2>Roles Configurados ({{ store.roles().length }})</h2>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Rol</th>
+          <th>Descripción</th>
+          <th>Permisos Asignados</th>
+          <th>Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (r of store.roles(); track r.id) {
+          <tr>
+            <td class="mono">#{{ r.id }}</td>
+            <td class="mono"><strong>{{ r.nombre }}</strong></td>
+            <td>{{ r.descripcion }}</td>
+            <td>
+              <div class="chip-list">
+                <span class="badge badge-info">{{ r.permisos?.length || 0 }} permisos</span>
+                @for (p of (r.permisos ?? []).slice(0, 4); track $index) {
+                  <span class="badge badge-success mono">{{ $any(p).codigo || p }}</span>
+                }
+                @if ((r.permisos?.length || 0) > 4) {
+                  <span class="text-muted">+{{ (r.permisos?.length || 0) - 4 }} más</span>
+                }
+              </div>
+            </td>
+            <td class="actions-cell">
+              <button type="button" class="btn btn-sm btn-secondary" (click)="prepararEdicion(r)">
+                Editar
+              </button>
+              @if (r.nombre !== 'ADMINISTRADOR') {
+                <button type="button" class="btn btn-sm btn-danger" (click)="eliminar(r)">
+                  Eliminar
+                </button>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>

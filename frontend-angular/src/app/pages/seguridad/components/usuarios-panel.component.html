@@ -1,0 +1,150 @@
+<div class="card">
+  <div class="section-head">
+    <h2>
+      {{ editandoUsuarioId ? 'Modificar Usuario #' + editandoUsuarioId + ' (@' + formUsuario.username + ')' : 'Registrar Nuevo Usuario Corporativo' }}
+    </h2>
+    @if (editandoUsuarioId) {
+      <button type="button" class="btn btn-sm btn-secondary" (click)="cancelarEdicion()">
+        Cancelar Edición
+      </button>
+    }
+  </div>
+
+  <form (ngSubmit)="guardar()" class="form-grid">
+    <div class="form-field">
+      <label for="usr-username">Username</label>
+      <input
+        id="usr-username"
+        name="username"
+        type="text"
+        class="form-control mono"
+        [(ngModel)]="formUsuario.username"
+        [disabled]="!!editandoUsuarioId"
+        placeholder="ej. supervisor.planta"
+        required
+      />
+    </div>
+
+    <div class="form-field">
+      <label for="usr-pass">
+        {{ editandoUsuarioId ? 'Nueva Contraseña (opcional)' : 'Contraseña' }}
+      </label>
+      <input
+        id="usr-pass"
+        name="password"
+        type="password"
+        [minlength]="editandoUsuarioId ? 0 : 8"
+        class="form-control"
+        [(ngModel)]="formUsuario.password"
+        [placeholder]="editandoUsuarioId ? 'Dejar vacío para mantener actual' : 'Mínimo 8 caracteres'"
+        [required]="!editandoUsuarioId"
+      />
+    </div>
+
+    <div class="form-field">
+      <label for="usr-nombre">Nombre Completo</label>
+      <input
+        id="usr-nombre"
+        name="nombreCompleto"
+        type="text"
+        class="form-control"
+        [(ngModel)]="formUsuario.nombreCompleto"
+        placeholder="Nombre y Apellidos"
+        required
+      />
+    </div>
+
+    <div class="form-field">
+      <label for="usr-email">Correo Electrónico</label>
+      <input
+        id="usr-email"
+        name="email"
+        type="email"
+        class="form-control"
+        [(ngModel)]="formUsuario.email"
+        placeholder="usuario&#64;electromecanicaandina.com"
+        required
+      />
+    </div>
+
+    <div class="form-field">
+      <label for="usr-rol">Rol Asignado</label>
+      <select id="usr-rol" name="rolId" class="form-control" [(ngModel)]="formUsuario.rolId" required>
+        @for (r of store.roles(); track r.id) {
+          <option [ngValue]="r.id">{{ r.nombre }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="form-field form-actions-end">
+      <button type="submit" class="btn btn-primary">
+        {{ editandoUsuarioId ? 'Guardar Cambios' : 'Crear Usuario' }}
+      </button>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="section-head">
+    <h2>Usuarios Registrados ({{ store.usuarios().length }})</h2>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Usuario</th>
+          <th>Nombre y Correo</th>
+          <th>Rol Asignado</th>
+          <th>Estado</th>
+          <th>Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (u of store.usuarios(); track u.id) {
+          <tr>
+            <td class="mono">
+              <strong>{{ u.username }}</strong>
+              <div class="text-muted">#{{ u.id }}</div>
+            </td>
+            <td>
+              <div><strong>{{ u.nombreCompleto }}</strong></div>
+              <div class="text-muted">{{ u.email }}</div>
+            </td>
+            <td>
+              <div class="chip-list">
+                @for (r of u.roles ?? []; track $index) {
+                  <span class="badge badge-info">{{ $any(r).nombre || r }}</span>
+                }
+              </div>
+            </td>
+            <td>
+              @if (u.activo) {
+                <span class="badge badge-success">ACTIVO</span>
+              } @else {
+                <span class="badge badge-danger">INACTIVO</span>
+              }
+            </td>
+            <td class="actions-cell">
+              <button type="button" class="btn btn-sm btn-secondary" (click)="prepararEdicion(u)">
+                Editar
+              </button>
+              @if (u.username !== 'admin' && u.username !== auth.session()?.username) {
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [class.btn-danger]="u.activo"
+                  [class.btn-success]="!u.activo"
+                  (click)="alternarEstado(u)"
+                >
+                  {{ u.activo ? 'Desactivar' : 'Activar' }}
+                </button>
+              } @else {
+                <span class="badge badge-info">Protegida</span>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>

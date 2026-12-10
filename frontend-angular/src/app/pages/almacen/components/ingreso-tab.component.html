@@ -1,0 +1,144 @@
+<div class="card">
+  <div class="section-head">
+    <h2>Registrar Recepción / Ingreso de Materiales por Lote</h2>
+  </div>
+
+  <div class="form-grid" style="margin-bottom: 1rem;">
+    <div class="form-field">
+      <label for="ing-prov">Proveedor</label>
+      <select id="ing-prov" name="ingProv" class="form-control" [(ngModel)]="cabeceraIngreso.proveedorId" required>
+        @for (p of store.proveedores(); track p.idProveedor) {
+          <option [ngValue]="p.idProveedor">{{ p.razonSocial }} ({{ p.ruc }})</option>
+        }
+      </select>
+    </div>
+    <div class="form-field">
+      <label for="ing-doc">Documento de Referencia (Guía / Factura)</label>
+      <input
+        id="ing-doc"
+        name="ingDoc"
+        type="text"
+        class="form-control mono"
+        [(ngModel)]="cabeceraIngreso.documentoReferencia"
+        placeholder="Ej. GR-001-00520"
+        required
+      />
+    </div>
+    <div class="form-field">
+      <label for="ing-fecha-rec">Fecha de Recepción</label>
+      <input
+        id="ing-fecha-rec"
+        name="ingFechaRec"
+        type="date"
+        class="form-control mono"
+        [(ngModel)]="cabeceraIngreso.fechaRecepcion"
+        required
+      />
+    </div>
+  </div>
+
+  <div class="fifo-box" style="margin-bottom: 1rem;">
+    <div class="fifo-box-title">
+      <span>Agregar Artículo y Lote al Documento de Ingreso</span>
+    </div>
+    <div class="form-grid">
+      <div class="form-field">
+        <label for="ing-art">Artículo</label>
+        <select id="ing-art" name="ingArt" class="form-control" [(ngModel)]="itemIngreso.articuloId">
+          @for (a of store.articulos(); track a.idArticulo) {
+            <option [ngValue]="a.idArticulo">{{ a.codigoInterno }} — {{ a.descripcion }}</option>
+          }
+        </select>
+      </div>
+      <div class="form-field">
+        <label for="ing-lote">Número de Lote</label>
+        <input
+          id="ing-lote"
+          name="ingLote"
+          type="text"
+          maxlength="50"
+          class="form-control mono"
+          [(ngModel)]="itemIngreso.codigoLote"
+          placeholder="LOT-2026-099"
+        />
+      </div>
+      <div class="form-field">
+        <label for="ing-cant">Cantidad Recibida</label>
+        <input
+          id="ing-cant"
+          name="ingCant"
+          type="number"
+          min="0.01"
+          step="0.01"
+          class="form-control mono"
+          [(ngModel)]="itemIngreso.cantidad"
+        />
+      </div>
+      <div class="form-field">
+        <label for="ing-venc">Fecha de Vencimiento</label>
+        <input
+          id="ing-venc"
+          name="ingVenc"
+          type="date"
+          class="form-control mono"
+          [(ngModel)]="itemIngreso.fechaVencimiento"
+        />
+      </div>
+      <div class="form-field">
+        <label for="ing-ubic">Ubicación Destino</label>
+        <select id="ing-ubic" name="ingUbic" class="form-control" [(ngModel)]="itemIngreso.ubicacionId">
+          @for (ub of store.ubicaciones(); track ub.id) {
+            <option [ngValue]="ub.id">{{ ub.codigo }} — {{ ub.nombre }}</option>
+          }
+        </select>
+      </div>
+      <div class="form-field form-actions-end">
+        <button type="button" class="btn btn-secondary" (click)="agregarItem()">
+          + Añadir a la Lista
+        </button>
+      </div>
+    </div>
+  </div>
+
+  @if (itemsIngreso().length > 0) {
+    <div class="table-wrap" style="margin-bottom: 1rem;">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Artículo</th>
+            <th>Número de Lote</th>
+            <th>Cantidad</th>
+            <th>Vencimiento</th>
+            <th>Ubicación</th>
+            <th>Quitar</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (it of itemsIngreso(); track $index) {
+            <tr>
+              <td>{{ it.articuloLabel }}</td>
+              <td class="mono"><strong>{{ it.codigoLote }}</strong></td>
+              <td class="mono"><strong>{{ it.cantidad }}</strong></td>
+              <td class="mono">{{ it.fechaVencimiento }}</td>
+              <td class="mono">{{ it.ubicacionLabel }}</td>
+              <td>
+                <button type="button" class="btn btn-sm btn-danger" (click)="quitarItem($index)">
+                  Quitar
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  <div class="section-actions">
+    <button type="button" class="btn btn-primary" (click)="confirmar()">
+      {{ itemsIngreso().length > 1 ? 'Confirmar Ingreso (' + itemsIngreso().length + ' artículos)' : 'Confirmar Ingreso y Actualizar Stock' }}
+    </button>
+    <span class="text-muted">
+      El stock del artículo y el Kardex se actualizarán automáticamente al confirmar.
+    </span>
+  </div>
+</div>
