@@ -146,22 +146,22 @@ import { Kardex } from '../../models/inventario.models';
           </div>
 
           <div class="table-wrap">
-            <table class="data-table">
+            <table class="data-table compact">
               <thead>
                 <tr>
                   <th>Fecha / Hora</th>
                   <th>Tipo</th>
                   <th>Documento / Referencia</th>
                   <th>Artículo</th>
-                  <th>Cantidad</th>
-                  <th>Saldo Resultante</th>
+                  <th>Cant.</th>
+                  <th>Saldo</th>
                   <th>Usuario</th>
                 </tr>
               </thead>
               <tbody>
                 @for (k of movimientosVista(); track k.idKardex) {
                   <tr>
-                    <td class="mono">{{ k.fechaMovimiento | date:'dd/MM/yyyy HH:mm' }}</td>
+                    <td class="mono">{{ k.fechaMovimiento | date:'dd/MM/yy HH:mm' }}</td>
                     <td>
                       <span
                         class="badge"
@@ -172,8 +172,11 @@ import { Kardex } from '../../models/inventario.models';
                         {{ k.tipoMovimiento }}
                       </span>
                     </td>
-                    <td class="mono">{{ k.referenciaDocumento }}</td>
-                    <td>{{ k.articulo?.codigoInterno }} — {{ k.articulo?.descripcion }}</td>
+                    <td class="mono cell-wrap">{{ k.referenciaDocumento }}</td>
+                    <td class="cell-wrap">
+                      <strong class="mono">{{ k.articulo?.codigoInterno }}</strong>
+                      <div class="text-muted">{{ k.articulo?.descripcion }}</div>
+                    </td>
                     <td class="mono"><strong>{{ k.cantidad }}</strong></td>
                     <td class="mono"><strong>{{ k.saldoResultante }}</strong></td>
                     <td class="mono">{{ k.usuario?.username }}</td>

@@ -142,7 +142,7 @@ CREATE TABLE dbo.articulo (
     descripcion VARCHAR(255) NOT NULL,
     id_categoria INT NOT NULL,
     id_unidad_medida INT NOT NULL,
-    id_ubicacion BIGINT NULL,
+    id_ubicacion BIGINT NOT NULL,
     stock_minimo NUMERIC(10,2) NOT NULL DEFAULT 0.00,
     stock_actual NUMERIC(10,2) NOT NULL DEFAULT 0.00,
     CONSTRAINT FK_articulo_categoria FOREIGN KEY (id_categoria) REFERENCES dbo.categoria(id_categoria),
@@ -159,9 +159,9 @@ CREATE TABLE dbo.lote (
     codigo_lote VARCHAR(80) NOT NULL,
     articulo_id INT NOT NULL,
     ubicacion_id BIGINT NOT NULL,
-    cantidad NUMERIC(19,3) NOT NULL,
+    cantidad NUMERIC(19,3) NOT NULL DEFAULT 0.000,
     fecha_ingreso DATE NOT NULL,
-    fecha_vencimiento DATE NULL,
+    fecha_vencimiento DATE NOT NULL,
     estado VARCHAR(20) NOT NULL DEFAULT 'DISPONIBLE',
     CONSTRAINT uk_lote_articulo_codigo_ubicacion UNIQUE (articulo_id, codigo_lote, ubicacion_id),
     CONSTRAINT FK_lote_articulo FOREIGN KEY (articulo_id) REFERENCES dbo.articulo(id_articulo),
@@ -172,8 +172,8 @@ CREATE TABLE dbo.ingreso_cabecera (
     id_ingreso INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
     fecha_recepcion DATETIME2(7) NOT NULL DEFAULT SYSDATETIME(),
     documento_referencia VARCHAR(50) NOT NULL,
-    estado VARCHAR(20) NULL,
-    id_proveedor INT NOT NULL,
+    estado VARCHAR(20) NULL DEFAULT 'COMPLETADO',
+    id_proveedor INT NULL,
     id_usuario BIGINT NOT NULL,
     CONSTRAINT FK_ingreso_proveedor FOREIGN KEY (id_proveedor) REFERENCES dbo.proveedor(id_proveedor),
     CONSTRAINT FK_ingreso_usuario FOREIGN KEY (id_usuario) REFERENCES dbo.usuario(id_usuario)
@@ -185,7 +185,7 @@ CREATE TABLE dbo.ingreso_detalle (
     id_articulo INT NOT NULL,
     cantidad_recibida NUMERIC(10,2) NOT NULL,
     numero_lote VARCHAR(50) NOT NULL,
-    fecha_vencimiento DATETIME2(7) NOT NULL,
+    fecha_vencimiento DATETIME2(7) NULL,
     CONSTRAINT FK_ingreso_det_cab FOREIGN KEY (id_ingreso) REFERENCES dbo.ingreso_cabecera(id_ingreso),
     CONSTRAINT FK_ingreso_det_art FOREIGN KEY (id_articulo) REFERENCES dbo.articulo(id_articulo)
 );
@@ -194,9 +194,9 @@ CREATE TABLE dbo.salida_produccion_cabecera (
     id_salida INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
     fecha_salida DATETIME2(7) NOT NULL DEFAULT SYSDATETIME(),
     orden_produccion VARCHAR(50) NOT NULL,
-    estado VARCHAR(20) NULL,
-    id_solicitante BIGINT NULL,
-    id_usuario BIGINT NULL,
+    estado VARCHAR(20) NULL DEFAULT 'COMPLETADO',
+    id_solicitante BIGINT NOT NULL,
+    id_usuario BIGINT NOT NULL,
     CONSTRAINT FK_salida_solicitante FOREIGN KEY (id_solicitante) REFERENCES dbo.usuario(id_usuario),
     CONSTRAINT FK_salida_usuario FOREIGN KEY (id_usuario) REFERENCES dbo.usuario(id_usuario)
 );
@@ -252,7 +252,7 @@ CREATE TABLE dbo.kardex (
     id_kardex INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
     fecha_movimiento DATETIME2(7) NOT NULL DEFAULT SYSDATETIME(),
     tipo_movimiento VARCHAR(20) NOT NULL,
-    referencia_documento VARCHAR(50) NULL,
+    referencia_documento VARCHAR(50) NOT NULL,
     id_articulo INT NOT NULL,
     cantidad NUMERIC(10,2) NOT NULL,
     saldo_resultante NUMERIC(10,2) NOT NULL,
@@ -424,13 +424,20 @@ INSERT INTO dbo.articulo (codigo_interno, descripcion, id_categoria, id_unidad_m
 ('IN-00301', 'Lubricante Dielectrico Industrial WD-40', 3, 4, 2, 15.00, 30.00),
 ('EP-00401', 'Guantes Dielectricos Clase 00 Certificados', 4, 1, 1, 12.00, 8.00);
 
--- 4.9 LOTES Y KARDEX INICIAL (estado = DISPONIBLE para coincidir con enum EstadoLote)
+-- 4.9 LOTES, MOVIMIENTOS Y KARDEX INICIAL (estado = DISPONIBLE para coincidir con enum EstadoLote)
 INSERT INTO dbo.lote (codigo_lote, articulo_id, ubicacion_id, cantidad, fecha_ingreso, fecha_vencimiento, estado) VALUES
 ('LOT-2026-001', 1, 1, 25.000, CAST(GETDATE() AS DATE), '2027-06-15', 'DISPONIBLE'),
 ('LOT-2026-002', 2, 1, 14.000, CAST(GETDATE() AS DATE), '2028-01-20', 'DISPONIBLE'),
 ('LOT-2026-003', 3, 2, 12.000, CAST(GETDATE() AS DATE), '2026-12-05', 'DISPONIBLE'),
 ('LOT-2026-004', 4, 2, 30.000, CAST(GETDATE() AS DATE), '2026-11-30', 'DISPONIBLE'),
 ('LOT-2026-005', 5, 1,  8.000, CAST(GETDATE() AS DATE), '2027-05-10', 'DISPONIBLE');
+
+INSERT INTO dbo.movimiento_inventario (tipo_movimiento, cantidad, articulo_id, lote_id, ubicacion_origen_id, ubicacion_destino_id) VALUES
+('INGRESO', 25.000, 1, 1, NULL, 1),
+('INGRESO', 14.000, 2, 2, NULL, 1),
+('INGRESO', 12.000, 3, 3, NULL, 2),
+('INGRESO', 30.000, 4, 4, NULL, 2),
+('INGRESO',  8.000, 5, 5, NULL, 1);
 
 INSERT INTO dbo.kardex (tipo_movimiento, referencia_documento, id_articulo, cantidad, saldo_resultante, id_usuario) VALUES
 ('INGRESO', 'GR-001-00451 (Lote LOT-2026-001)', 1, 25.00, 25.00, 1),

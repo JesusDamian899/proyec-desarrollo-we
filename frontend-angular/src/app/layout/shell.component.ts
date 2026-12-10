@@ -86,14 +86,14 @@ import { StoreService } from '../services/store.service';
               </a>
             }
 
-            @if (auth.hasAnyPermiso('STOCK_AJUSTAR', 'KARDEX_VER')) {
+            @if (auth.hasPermiso('STOCK_AJUSTAR')) {
               <a routerLink="/ajustes" routerLinkActive="active" class="nav-item" (click)="store.limpiarMensajes()">
                 <span>Inventario Físico y Ajustes</span>
               </a>
             }
           }
 
-          @if (auth.hasAnyPermiso('KARDEX_VER', 'REPORTE_STOCK_MINIMO', 'REPORTE_VALORIZADO', 'REPORTE_VENCIMIENTOS', 'ARTICULO_VER')) {
+          @if (auth.hasAnyPermiso('KARDEX_VER', 'REPORTE_STOCK_MINIMO', 'REPORTE_VALORIZADO', 'REPORTE_VENCIMIENTOS')) {
             <div class="nav-group-label">Reportería</div>
             <a routerLink="/reportes" routerLinkActive="active" class="nav-item" (click)="store.limpiarMensajes()">
               <span>Reportes PDF y Excel</span>

@@ -21,7 +21,7 @@ public record IngresoLoteMultipleRequestDTO(
 ) {
     public record ItemIngresoDTO(
             @NotNull(message = "El articulo es obligatorio") @Positive Integer articuloId,
-            @NotBlank(message = "El numero de lote es obligatorio") @Size(max = 80) String codigoLote,
+            @NotBlank(message = "El numero de lote es obligatorio") @Size(max = 50, message = "El lote no puede superar 50 caracteres") String codigoLote,
             @NotNull(message = "La cantidad es obligatoria") @Positive(message = "La cantidad debe ser mayor a 0") BigDecimal cantidad,
             @NotNull(message = "La fecha de vencimiento es obligatoria") @FutureOrPresent(message = "La fecha de vencimiento debe ser hoy o futura") LocalDate fechaVencimiento,
             @NotNull(message = "La ubicacion es obligatoria") @Positive Long ubicacionId

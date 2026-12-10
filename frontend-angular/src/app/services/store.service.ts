@@ -129,7 +129,7 @@ export class StoreService {
       this.solicitudes.set([]);
     }
 
-    if (this.auth.hasAnyPermiso('STOCK_AJUSTAR', 'KARDEX_VER')) {
+    if (this.auth.hasPermiso('STOCK_AJUSTAR')) {
       this.api.listarAjustes().subscribe({ next: (d) => this.ajustes.set(d), error: () => {} });
     } else {
       this.ajustes.set([]);

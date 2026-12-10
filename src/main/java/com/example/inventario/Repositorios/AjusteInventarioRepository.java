@@ -25,4 +25,6 @@ public interface AjusteInventarioRepository extends JpaRepository<AjusteInventar
             "detalles.articulo.unidadMedida"
     })
     Optional<AjusteInventario> findById(Integer id);
+
+    boolean existsByCodigoDocumento(String codigoDocumento);
 }

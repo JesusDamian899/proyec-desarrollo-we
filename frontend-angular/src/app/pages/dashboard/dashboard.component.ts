@@ -57,13 +57,15 @@ import { StoreService } from '../../services/store.service';
               @if (auth.hasPermiso('INGRESO_CREAR')) {
                 <a routerLink="/almacen" class="btn btn-sm btn-primary">Registrar Ingreso</a>
               }
-              <button type="button" class="btn btn-sm btn-danger" (click)="exportarStockPDF(true)">
-                PDF Críticos
-              </button>
+              @if (puedeVerReportes) {
+                <button type="button" class="btn btn-sm btn-danger" (click)="exportarStockPDF(true)">
+                  PDF Críticos
+                </button>
+              }
             </div>
           </div>
           <div class="table-wrap">
-            <table class="data-table">
+            <table class="data-table compact">
               <thead>
                 <tr>
                   <th>Código</th>
@@ -78,8 +80,8 @@ import { StoreService } from '../../services/store.service';
                 @for (art of store.articulosBajoStock(); track art.idArticulo) {
                   <tr>
                     <td class="mono"><strong>{{ art.codigoInterno }}</strong></td>
-                    <td>{{ art.descripcion }}</td>
-                    <td>{{ art.categoria?.nombre }}</td>
+                    <td class="cell-wrap">{{ art.descripcion }}</td>
+                    <td class="cell-wrap">{{ art.categoria?.nombre }}</td>
                     <td class="mono text-danger"><strong>{{ art.stockActual }}</strong> {{ art.unidadMedida?.abreviatura }}</td>
                     <td class="mono">{{ art.stockMinimo }} {{ art.unidadMedida?.abreviatura }}</td>
                     <td class="mono">
@@ -102,47 +104,51 @@ import { StoreService } from '../../services/store.service';
           <div class="section-head">
             <h2>Estado Actual del Inventario</h2>
             <div class="section-actions">
-              <button type="button" class="btn btn-sm btn-secondary" (click)="exportarStockExcel(false)">
-                Exportar Excel (.xlsx)
-              </button>
-              <button type="button" class="btn btn-sm btn-danger" (click)="exportarStockPDF(false)">
-                Exportar PDF
-              </button>
-              <a routerLink="/reportes" class="btn btn-sm btn-secondary">
-                Centro de Reportes
-              </a>
+              @if (puedeVerReportes) {
+                <button type="button" class="btn btn-sm btn-secondary" (click)="exportarStockExcel(false)">
+                  Exportar Excel (.xlsx)
+                </button>
+                <button type="button" class="btn btn-sm btn-danger" (click)="exportarStockPDF(false)">
+                  Exportar PDF
+                </button>
+                <a routerLink="/reportes" class="btn btn-sm btn-secondary">
+                  Centro de Reportes
+                </a>
+              }
               @if (auth.hasPermiso('ARTICULO_VER')) {
                 <a routerLink="/articulos" class="btn btn-sm btn-primary">
-                  Catálogo de Artículos
+                  Catálogo
                 </a>
               }
             </div>
           </div>
           <div class="table-wrap">
-            <table class="data-table">
+            <table class="data-table compact">
               <thead>
                 <tr>
-                  <th>Código</th>
-                  <th>Descripción</th>
+                  <th>Artículo</th>
                   <th>Categoría</th>
-                  <th>Ubicación</th>
-                  <th>Stock Actual</th>
-                  <th>Mínimo</th>
+                  <th>Ubic.</th>
+                  <th>Stock / Mín.</th>
                   <th>Estado</th>
                 </tr>
               </thead>
               <tbody>
                 @for (art of store.articulos(); track art.idArticulo) {
                   <tr>
-                    <td class="mono"><strong>{{ art.codigoInterno }}</strong></td>
-                    <td>{{ art.descripcion }}</td>
-                    <td>{{ art.categoria?.nombre }}</td>
-                    <td class="mono">{{ art.ubicacion?.codigo || 'SIN UBIC.' }}</td>
-                    <td class="mono"><strong>{{ art.stockActual }}</strong> {{ art.unidadMedida?.abreviatura }}</td>
-                    <td class="mono">{{ art.stockMinimo }}</td>
+                    <td class="cell-wrap">
+                      <strong class="mono">{{ art.codigoInterno }}</strong>
+                      <div class="text-muted">{{ art.descripcion }}</div>
+                    </td>
+                    <td class="cell-wrap">{{ art.categoria?.nombre }}</td>
+                    <td class="mono">{{ art.ubicacion?.codigo || '-' }}</td>
+                    <td class="mono">
+                      <strong>{{ art.stockActual }}</strong> {{ art.unidadMedida?.abreviatura }}
+                      <div class="text-muted">Mín: {{ art.stockMinimo }}</div>
+                    </td>
                     <td>
                       @if (art.stockActual <= art.stockMinimo) {
-                        <span class="badge badge-danger">REPOSICIÓN URGENTE</span>
+                        <span class="badge badge-danger">BAJO STOCK</span>
                       } @else {
                         <span class="badge badge-success">ÓPTIMO</span>
                       }
@@ -180,26 +186,32 @@ import { StoreService } from '../../services/store.service';
               <span>Proveedores Registrados</span>
               <span class="badge badge-info">{{ store.proveedores().length }}</span>
             </li>
-            <li>
-              <span>Lotes Registrados</span>
-              <span class="badge badge-info">{{ store.lotes().length }}</span>
-            </li>
-            <li>
-              <span>Lotes por Vencer (&le; 30 días)</span>
-              <span class="badge" [class.badge-warning]="store.lotesPorVencer().length > 0" [class.badge-info]="store.lotesPorVencer().length === 0">
-                {{ store.lotesPorVencer().length }}
-              </span>
-            </li>
-            <li>
-              <span>Solicitudes Pendientes</span>
-              <span class="badge" [class.badge-warning]="store.solicitudesPendientes() > 0" [class.badge-info]="store.solicitudesPendientes() === 0">
-                {{ store.solicitudesPendientes() }}
-              </span>
-            </li>
-            <li>
-              <span>Movimientos en Kardex</span>
-              <span class="badge badge-info">{{ store.kardex().length }}</span>
-            </li>
+            @if (auth.hasAnyPermiso('INGRESO_VER', 'SALIDA_VER', 'TRANSFER_VER', 'KARDEX_VER', 'REPORTE_VENCIMIENTOS')) {
+              <li>
+                <span>Lotes Registrados</span>
+                <span class="badge badge-info">{{ store.lotes().length }}</span>
+              </li>
+              <li>
+                <span>Lotes por Vencer (&le; 30 días)</span>
+                <span class="badge" [class.badge-warning]="store.lotesPorVencer().length > 0" [class.badge-info]="store.lotesPorVencer().length === 0">
+                  {{ store.lotesPorVencer().length }}
+                </span>
+              </li>
+            }
+            @if (auth.hasAnyPermiso('SOLICITUD_CREAR', 'SOLICITUD_VER_PROPIAS', 'SALIDA_VER', 'SALIDA_ATENDER', 'SALIDA_APROBAR')) {
+              <li>
+                <span>Solicitudes Pendientes</span>
+                <span class="badge" [class.badge-warning]="store.solicitudesPendientes() > 0" [class.badge-info]="store.solicitudesPendientes() === 0">
+                  {{ store.solicitudesPendientes() }}
+                </span>
+              </li>
+            }
+            @if (auth.hasPermiso('KARDEX_VER')) {
+              <li>
+                <span>Movimientos en Kardex</span>
+                <span class="badge badge-info">{{ store.kardex().length }}</span>
+              </li>
+            }
           </ul>
         </div>
       </div>
@@ -212,6 +224,15 @@ export class DashboardComponent {
     public store: StoreService,
     private api: ApiService
   ) {}
+
+  get puedeVerReportes(): boolean {
+    return this.auth.hasAnyPermiso(
+      'KARDEX_VER',
+      'REPORTE_STOCK_MINIMO',
+      'REPORTE_VALORIZADO',
+      'REPORTE_VENCIMIENTOS'
+    );
+  }
 
   exportarStockExcel(soloBajoStock: boolean): void {
     this.store.limpiarMensajes();

@@ -22,7 +22,7 @@ interface ItemSolicitudBorrador {
   template: `
     <div class="page-stack">
       <!-- RF-09: Registro de Solicitudes de Materiales asociadas a una Orden de Producción -->
-      @if (auth.hasAnyPermiso('SOLICITUD_CREAR', 'SALIDA_ATENDER', 'SALIDA_APROBAR')) {
+      @if (auth.hasPermiso('SOLICITUD_CREAR')) {
         <div class="card">
           <div class="section-head">
             <h2>Nueva Solicitud de Materiales para Producción</h2>

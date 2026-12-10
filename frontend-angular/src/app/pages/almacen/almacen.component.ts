@@ -108,6 +108,7 @@ interface ItemIngresoBorrador {
                   id="ing-lote"
                   name="ingLote"
                   type="text"
+                  maxlength="50"
                   class="form-control mono"
                   [(ngModel)]="itemIngreso.codigoLote"
                   placeholder="LOT-2026-099"
@@ -398,9 +399,8 @@ interface ItemIngresoBorrador {
                   <th>Lote</th>
                   <th>Artículo</th>
                   <th>Ubicación Física</th>
-                  <th>Fecha Ingreso</th>
-                  <th>Vencimiento</th>
-                  <th>Saldo Disponible</th>
+                  <th>Ingreso / Venc.</th>
+                  <th>Saldo</th>
                   <th>Estado</th>
                 </tr>
               </thead>
@@ -408,13 +408,18 @@ interface ItemIngresoBorrador {
                 @for (l of store.lotes(); track l.id) {
                   <tr>
                     <td class="mono"><strong>{{ l.codigoLote }}</strong></td>
-                    <td>{{ l.articulo?.codigoInterno }} — {{ l.articulo?.descripcion }}</td>
-                    <td class="mono">
-                      <span class="badge badge-info">{{ l.ubicacion?.codigo }}</span>
-                      {{ l.ubicacion?.nombre }}
+                    <td>
+                      <strong class="mono">{{ l.articulo?.codigoInterno }}</strong>
+                      <div class="text-muted">{{ l.articulo?.descripcion }}</div>
                     </td>
-                    <td class="mono">{{ l.fechaIngreso }}</td>
-                    <td class="mono">{{ l.fechaVencimiento || '-' }}</td>
+                    <td>
+                      <span class="badge badge-info mono">{{ l.ubicacion?.codigo }}</span>
+                      <div class="text-muted">{{ l.ubicacion?.nombre }}</div>
+                    </td>
+                    <td class="mono">
+                      <div>Ing: {{ l.fechaIngreso }}</div>
+                      <div class="text-muted">Venc: {{ l.fechaVencimiento || '-' }}</div>
+                    </td>
                     <td class="mono"><strong>{{ l.cantidadDisponible }}</strong></td>
                     <td>
                       @if (l.cantidadDisponible > 0) {
@@ -440,7 +445,7 @@ interface ItemIngresoBorrador {
               <select
                 id="kdx-art"
                 class="form-control"
-                style="min-width: 220px;"
+                style="min-width: 200px;"
                 [ngModel]="kardexArticuloId()"
                 (ngModelChange)="kardexArticuloId.set(+$event)"
               >
@@ -453,7 +458,7 @@ interface ItemIngresoBorrador {
               <select
                 id="kdx-tipo"
                 class="form-control"
-                style="min-width: 150px;"
+                style="min-width: 145px;"
                 [ngModel]="kardexTipo()"
                 (ngModelChange)="kardexTipo.set($event)"
               >
@@ -467,7 +472,7 @@ interface ItemIngresoBorrador {
               <input
                 type="date"
                 class="form-control mono"
-                style="min-width: 145px;"
+                style="min-width: 135px;"
                 [ngModel]="kardexDesde()"
                 (ngModelChange)="kardexDesde.set($event)"
                 title="Desde"
@@ -475,7 +480,7 @@ interface ItemIngresoBorrador {
               <input
                 type="date"
                 class="form-control mono"
-                style="min-width: 145px;"
+                style="min-width: 135px;"
                 [ngModel]="kardexHasta()"
                 (ngModelChange)="kardexHasta.set($event)"
                 title="Hasta"
@@ -492,24 +497,25 @@ interface ItemIngresoBorrador {
           </div>
 
           <div class="table-wrap">
-            <table class="data-table">
+            <table class="data-table compact">
               <thead>
                 <tr>
-                  <th>ID</th>
-                  <th>Fecha y Hora</th>
+                  <th>Fecha / Hora</th>
                   <th>Tipo</th>
-                  <th>Documento / Referencia</th>
+                  <th>Referencia</th>
                   <th>Artículo</th>
-                  <th>Cantidad</th>
-                  <th>Saldo Resultante</th>
-                  <th>Responsable</th>
+                  <th>Cant.</th>
+                  <th>Saldo</th>
+                  <th>Usuario</th>
                 </tr>
               </thead>
               <tbody>
                 @for (k of kardexFiltrado(); track k.idKardex) {
                   <tr>
-                    <td class="mono">#{{ k.idKardex }}</td>
-                    <td class="mono">{{ k.fechaMovimiento | date:'dd/MM/yyyy HH:mm:ss' }}</td>
+                    <td class="mono">
+                      <div>{{ k.fechaMovimiento | date:'dd/MM/yy HH:mm' }}</div>
+                      <div class="text-muted">#{{ k.idKardex }}</div>
+                    </td>
                     <td>
                       <span
                         class="badge"
@@ -520,15 +526,18 @@ interface ItemIngresoBorrador {
                         {{ k.tipoMovimiento }}
                       </span>
                     </td>
-                    <td class="mono">{{ k.referenciaDocumento }}</td>
-                    <td>{{ k.articulo?.codigoInterno }} — {{ k.articulo?.descripcion }}</td>
+                    <td class="mono cell-wrap">{{ k.referenciaDocumento }}</td>
+                    <td class="cell-wrap">
+                      <strong class="mono">{{ k.articulo?.codigoInterno }}</strong>
+                      <div class="text-muted">{{ k.articulo?.descripcion }}</div>
+                    </td>
                     <td class="mono"><strong>{{ k.cantidad }}</strong></td>
                     <td class="mono"><strong>{{ k.saldoResultante }}</strong></td>
                     <td class="mono">{{ k.usuario?.username }}</td>
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="8" class="text-muted" style="text-align: center; padding: 1.5rem;">
+                    <td colspan="7" class="text-muted" style="text-align: center; padding: 1.5rem;">
                       No hay movimientos en Kardex para los filtros aplicados.
                     </td>
                   </tr>
@@ -544,11 +553,19 @@ interface ItemIngresoBorrador {
 export class AlmacenComponent {
   readonly tab = signal<'ingresos' | 'salidas' | 'transferencias' | 'lotes' | 'kardex'>('ingresos');
 
+  private hoyLocalISO(): string {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
   // RF-07: Cabecera + lista de ítems para ingreso multi-artículo
   cabeceraIngreso = {
     proveedorId: 0,
     documentoReferencia: 'GR-001-00500',
-    fechaRecepcion: new Date().toISOString().slice(0, 10)
+    fechaRecepcion: this.hoyLocalISO()
   };
 
   itemIngreso = {
@@ -567,9 +584,11 @@ export class AlmacenComponent {
   salidaOrdenProduccion = 'OP-2026-105';
   readonly lotesFifoSugeridos = signal<Lote[]>([]);
 
-  readonly stockDisponibleSalida = computed(() =>
-    this.lotesFifoSugeridos().reduce((acc, l) => acc + Number(l.cantidadDisponible || 0), 0)
-  );
+  readonly stockDisponibleSalida = computed(() => {
+    const sumaLotes = this.lotesFifoSugeridos().reduce((acc, l) => acc + Number(l.cantidadDisponible || 0), 0);
+    const art = this.store.articulos().find((a) => a.idArticulo === this.salidaArticuloId());
+    return Math.max(sumaLotes, Number(art?.stockActual || 0));
+  });
 
   readonly stockInsuficienteSalida = computed(
     () => this.salidaCantidad() > this.stockDisponibleSalida()
@@ -723,15 +742,33 @@ export class AlmacenComponent {
 
   confirmarIngreso(): void {
     this.store.limpiarMensajes();
+    const docRef = this.cabeceraIngreso.documentoReferencia.trim();
+    if (!docRef) {
+      this.store.notificarError('Ingresa el documento de referencia (guía o factura).');
+      return;
+    }
+    if (!this.cabeceraIngreso.proveedorId) {
+      this.store.notificarError('Selecciona un proveedor.');
+      return;
+    }
+
     const fechaIso = this.cabeceraIngreso.fechaRecepcion
       ? `${this.cabeceraIngreso.fechaRecepcion}T${new Date().toTimeString().slice(0, 8)}`
       : null;
 
-    // Si el usuario llenó el formulario pero no presionó "+ Añadir", tomar ese ítem directamente
-    let lista = this.itemsIngreso();
+    // Si ya hay ítems en la lista y además el usuario escribió otro lote pendiente, incluirlo automáticamente
+    if (this.itemsIngreso().length > 0 && this.itemIngreso.codigoLote.trim()) {
+      this.agregarItemIngreso();
+    }
+
+    const lista = this.itemsIngreso();
     if (lista.length === 0) {
       if (!this.itemIngreso.codigoLote.trim()) {
         this.store.notificarError('Ingresa el número de lote o añade artículos a la lista.');
+        return;
+      }
+      if (Number(this.itemIngreso.cantidad) <= 0) {
+        this.store.notificarError('La cantidad recibida debe ser mayor a 0.');
         return;
       }
       this.api
@@ -742,7 +779,7 @@ export class AlmacenComponent {
           fechaVencimiento: this.itemIngreso.fechaVencimiento,
           ubicacionDestinoId: Number(this.itemIngreso.ubicacionId),
           proveedorId: Number(this.cabeceraIngreso.proveedorId),
-          documentoReferencia: this.cabeceraIngreso.documentoReferencia.trim(),
+          documentoReferencia: docRef,
           fechaRecepcion: fechaIso
         })
         .subscribe({
@@ -762,7 +799,7 @@ export class AlmacenComponent {
     this.api
       .registrarIngresoMultiple({
         proveedorId: Number(this.cabeceraIngreso.proveedorId),
-        documentoReferencia: this.cabeceraIngreso.documentoReferencia.trim(),
+        documentoReferencia: docRef,
         fechaRecepcion: fechaIso,
         items: lista.map((it) => ({
           articuloId: it.articuloId,
@@ -775,7 +812,7 @@ export class AlmacenComponent {
       .subscribe({
         next: (movs) => {
           this.store.notificarExito(
-            `Ingreso ${this.cabeceraIngreso.documentoReferencia} registrado con ${movs.length} lote(s). Stock actualizado automáticamente.`
+            `Ingreso ${docRef} registrado con ${movs.length} lote(s). Stock actualizado automáticamente.`
           );
           this.itemsIngreso.set([]);
           this.store.cargarDatos();

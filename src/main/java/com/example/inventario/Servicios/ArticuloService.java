@@ -98,6 +98,9 @@ public class ArticuloService {
         if (articulo.getUnidadMedida() == null) {
             throw new IllegalArgumentException("La unidad de medida del articulo es obligatoria.");
         }
+        if (articulo.getUbicacion() == null) {
+            throw new IllegalArgumentException("La ubicacion del articulo es obligatoria.");
+        }
 
         if (articulo.getStockActual() == null) {
             articulo.setStockActual(BigDecimal.ZERO);

@@ -122,7 +122,7 @@ public class AlmacenService {
             cabecera.getDetalles().add(detalle);
             ingresoCabeceraRepository.save(cabecera);
 
-            registrarEnKardex(articulo, "INGRESO", docRef, solicitud.cantidad(), articulo.getStockActual(), usuarioActual);
+            registrarEnKardex(articulo, "INGRESO", docRef, solicitud.cantidad(), articulo.getStockActual(), usuarioActual, fechaRecepcion);
         }
 
         return MovimientoResponseDTO.desde(movimiento);
@@ -189,7 +189,7 @@ public class AlmacenService {
                 cabecera.getDetalles().add(detalle);
 
                 registrarEnKardex(articulo, "INGRESO", docRef + " (" + codigoLote + ")",
-                        item.cantidad(), articulo.getStockActual(), usuarioActual);
+                        item.cantidad(), articulo.getStockActual(), usuarioActual, fechaRecepcion);
             }
         }
 
@@ -476,12 +476,18 @@ public class AlmacenService {
 
     private void registrarEnKardex(Articulo articulo, String tipoMovimiento, String referencia,
                                    BigDecimal cantidad, BigDecimal saldoResultante, Usuario usuario) {
+        registrarEnKardex(articulo, tipoMovimiento, referencia, cantidad, saldoResultante, usuario, LocalDateTime.now());
+    }
+
+    private void registrarEnKardex(Articulo articulo, String tipoMovimiento, String referencia,
+                                   BigDecimal cantidad, BigDecimal saldoResultante, Usuario usuario,
+                                   LocalDateTime fechaMovimiento) {
         String refSegura = (referencia == null || referencia.isBlank())
                 ? "MOV-ALMACEN"
                 : (referencia.length() > 50 ? referencia.substring(0, 50) : referencia);
         Kardex kardex = new Kardex();
         kardex.setArticulo(articulo);
-        kardex.setFechaMovimiento(LocalDateTime.now());
+        kardex.setFechaMovimiento(fechaMovimiento != null ? fechaMovimiento : LocalDateTime.now());
         kardex.setTipoMovimiento(tipoMovimiento);
         kardex.setReferenciaDocumento(refSegura);
         kardex.setCantidad(cantidad);

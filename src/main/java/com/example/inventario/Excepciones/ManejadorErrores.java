@@ -25,7 +25,7 @@ public class ManejadorErrores {
 
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<Map<String, Object>> credenciales(BadCredentialsException e) {
-        return armar(HttpStatus.UNAUTHORIZED, "Usuario o contrasena incorrectos");
+        return armar(HttpStatus.UNAUTHORIZED, "Usuario o contraseña incorrectos");
     }
 
     @ExceptionHandler(DisabledException.class)

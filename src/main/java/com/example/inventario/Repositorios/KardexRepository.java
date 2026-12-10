@@ -9,14 +9,14 @@ import java.util.List;
 public interface KardexRepository extends JpaRepository<Kardex, Integer> {
 
     @EntityGraph(attributePaths = {"articulo", "articulo.categoria", "articulo.unidadMedida", "articulo.ubicacion", "usuario"})
-    List<Kardex> findByArticulo_IdArticuloOrderByFechaMovimientoDesc(Integer idArticulo);
+    List<Kardex> findByArticulo_IdArticuloOrderByFechaMovimientoDescIdKardexDesc(Integer idArticulo);
 
     @EntityGraph(attributePaths = {"articulo", "articulo.categoria", "articulo.unidadMedida", "articulo.ubicacion", "usuario"})
-    List<Kardex> findAllByOrderByFechaMovimientoDesc();
+    List<Kardex> findAllByOrderByFechaMovimientoDescIdKardexDesc();
 
     @EntityGraph(attributePaths = {"articulo", "articulo.categoria", "articulo.unidadMedida", "articulo.ubicacion", "usuario"})
-    List<Kardex> findByTipoMovimientoIgnoreCaseOrderByFechaMovimientoDesc(String tipoMovimiento);
+    List<Kardex> findByTipoMovimientoIgnoreCaseOrderByFechaMovimientoDescIdKardexDesc(String tipoMovimiento);
 
     @EntityGraph(attributePaths = {"articulo", "articulo.categoria", "articulo.unidadMedida", "articulo.ubicacion", "usuario"})
-    List<Kardex> findByFechaMovimientoBetweenOrderByFechaMovimientoDesc(LocalDateTime inicio, LocalDateTime fin);
+    List<Kardex> findByFechaMovimientoBetweenOrderByFechaMovimientoDescIdKardexDesc(LocalDateTime inicio, LocalDateTime fin);
 }

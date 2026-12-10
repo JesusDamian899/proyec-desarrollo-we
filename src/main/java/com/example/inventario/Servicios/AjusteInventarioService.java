@@ -70,6 +70,10 @@ public class AjusteInventarioService {
 
         long correlativo = ajusteRepository.count() + 1;
         String codigoDoc = String.format("AJ-%d-%04d", Year.now().getValue(), correlativo);
+        while (ajusteRepository.existsByCodigoDocumento(codigoDoc)) {
+            correlativo++;
+            codigoDoc = String.format("AJ-%d-%04d", Year.now().getValue(), correlativo);
+        }
 
         AjusteInventario ajuste = new AjusteInventario();
         ajuste.setCodigoDocumento(codigoDoc);

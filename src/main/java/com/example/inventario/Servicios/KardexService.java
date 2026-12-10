@@ -36,7 +36,7 @@ public class KardexService {
 
     @Transactional(readOnly = true)
     public List<Kardex> listarTodo() {
-        return kardexRepository.findAllByOrderByFechaMovimientoDesc();
+        return kardexRepository.findAllByOrderByFechaMovimientoDescIdKardexDesc();
     }
 
     @Transactional(readOnly = true)
@@ -46,17 +46,17 @@ public class KardexService {
 
     @Transactional(readOnly = true)
     public List<Kardex> listarPorArticulo(Integer idArticulo) {
-        return kardexRepository.findByArticulo_IdArticuloOrderByFechaMovimientoDesc(idArticulo);
+        return kardexRepository.findByArticulo_IdArticuloOrderByFechaMovimientoDescIdKardexDesc(idArticulo);
     }
 
     @Transactional(readOnly = true)
     public List<Kardex> listarPorTipoMovimiento(String tipo) {
-        return kardexRepository.findByTipoMovimientoIgnoreCaseOrderByFechaMovimientoDesc(tipo);
+        return kardexRepository.findByTipoMovimientoIgnoreCaseOrderByFechaMovimientoDescIdKardexDesc(tipo);
     }
 
     @Transactional(readOnly = true)
     public List<Kardex> listarPorFechas(LocalDateTime inicio, LocalDateTime fin) {
-        return kardexRepository.findByFechaMovimientoBetweenOrderByFechaMovimientoDesc(inicio, fin);
+        return kardexRepository.findByFechaMovimientoBetweenOrderByFechaMovimientoDescIdKardexDesc(inicio, fin);
     }
 
     @Transactional

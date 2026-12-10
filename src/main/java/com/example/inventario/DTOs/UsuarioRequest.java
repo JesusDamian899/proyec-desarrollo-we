@@ -12,7 +12,7 @@ public record UsuarioRequest(
     @Size(min = 4, max = 50, message = "Entre 4 y 50 caracteres")
     String username,
 
-    @NotBlank(message = "La contrasena es obligatoria")
+    @NotBlank(message = "La contraseña es obligatoria")
     @Size(min = 8, message = "Minimo 8 caracteres")
     String password,
 

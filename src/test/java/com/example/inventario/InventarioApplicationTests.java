@@ -454,4 +454,132 @@ class InventarioApplicationTests {
                 .andReturn().getResponse().getContentAsByteArray();
         assertEquals('%', (char) ajustePdf[0]);
     }
+
+    @Test
+    void strictQaSecurityEdgeCasesAndDatabaseIntegrity() throws Exception {
+        LoginResponse admin = servicioAuth.login(new LoginRequest("admin", "Admin2026*"));
+        String bearerAdmin = "Bearer " + admin.token();
+
+        LoginResponse solicitante = servicioAuth.login(new LoginRequest("solicitante", "Solicita2026*"));
+        String bearerSol = "Bearer " + solicitante.token();
+
+        LoginResponse costos = servicioAuth.login(new LoginRequest("costos", "Costos2026*"));
+        String bearerCostos = "Bearer " + costos.token();
+
+        LoginResponse almacenero = servicioAuth.login(new LoginRequest("almacenero", "Almacen2026*"));
+        String bearerAlmacen = "Bearer " + almacenero.token();
+
+        // 1. Proteccion contra desactivacion de cuenta principal admin -> 409 Conflict
+        assertThrows(ReglaNegocioException.class, () -> servicioUsuario.cambiarEstado(admin.idUsuario(), false));
+
+        // 2. Matriz RBAC estricta (RF-02, RF-09, RF-15):
+        // SOLICITANTE no puede atender/rechazar solicitudes ni acceder a ajustes, roles ni reportes
+        mockMvc.perform(get("/api/ajustes").header("Authorization", bearerSol))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/reportes/stock").header("Authorization", bearerSol))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/reportes/stock/pdf").header("Authorization", bearerSol))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/solicitudes/1/atender").header("Authorization", bearerSol))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/roles").header("Authorization", bearerSol))
+                .andExpect(status().isForbidden());
+
+        // ALMACENERO no puede acceder a /api/ajustes (exclusivo de STOCK_AJUSTAR: ADMIN / JEFE_ALMACEN)
+        // ni crear solicitudes de produccion (exclusivo de SOLICITUD_CREAR: PRODUCCION / ADMIN)
+        mockMvc.perform(get("/api/ajustes").header("Authorization", bearerAlmacen))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/solicitudes")
+                        .header("Authorization", bearerAlmacen)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ordenProduccion\":\"OP-NO\",\"items\":[{\"articuloId\":1,\"cantidadSolicitada\":1}]}"))
+                .andExpect(status().isForbidden());
+
+        // COSTOS solo lectura: prohibido escribir ingresos, salidas, solicitudes o ajustes
+        mockMvc.perform(get("/api/ajustes").header("Authorization", bearerCostos))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/almacen/ingresos")
+                        .header("Authorization", bearerCostos)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"articuloId\":1,\"codigoLote\":\"NO\",\"cantidad\":1,\"fechaVencimiento\":\"2027-01-01\",\"ubicacionId\":1}"))
+                .andExpect(status().isForbidden());
+
+        // 3. Validacion RF-04: Articulo sin ubicacion o con stock negativo -> 400 Bad Request
+        Categoria cat = categoriaService.listarTodas().get(0);
+        UnidadMedida um = unidadMedidaService.listarTodas().get(0);
+        Ubicacion ub = ubicacionService.listarTodas().get(0);
+
+        Articulo sinUbic = new Articulo();
+        sinUbic.setCodigoInterno("ERR-SIN-UBIC");
+        sinUbic.setDescripcion("Sin ubicacion");
+        sinUbic.setCategoria(cat);
+        sinUbic.setUnidadMedida(um);
+        sinUbic.setStockMinimo(BigDecimal.ONE);
+        sinUbic.setStockActual(BigDecimal.ZERO);
+        assertThrows(IllegalArgumentException.class, () -> articuloService.guardar(sinUbic));
+
+        Articulo stockNeg = new Articulo();
+        stockNeg.setCodigoInterno("ERR-NEG");
+        stockNeg.setDescripcion("Stock negativo");
+        stockNeg.setCategoria(cat);
+        stockNeg.setUnidadMedida(um);
+        stockNeg.setUbicacion(ub);
+        stockNeg.setStockMinimo(new BigDecimal("-5.00"));
+        stockNeg.setStockActual(BigDecimal.ZERO);
+        assertThrows(IllegalArgumentException.class, () -> articuloService.guardar(stockNeg));
+
+        // 4. Integridad BD: Fecha de recepcion personalizada (RF-07) sincronizada en Kardex y Reporte por fechas (RF-14)
+        Articulo artIntegridad = new Articulo();
+        artIntegridad.setCodigoInterno("QA-INT-001");
+        artIntegridad.setDescripcion("Articulo Integridad BD");
+        artIntegridad.setCategoria(cat);
+        artIntegridad.setUnidadMedida(um);
+        artIntegridad.setUbicacion(ub);
+        artIntegridad.setStockMinimo(new BigDecimal("5.00"));
+        artIntegridad.setStockActual(BigDecimal.ZERO);
+        artIntegridad = articuloService.guardar(artIntegridad);
+
+        java.time.LocalDateTime fechaCustom = java.time.LocalDateTime.of(2026, 6, 15, 10, 30);
+        almacenService.registrarIngreso(new IngresoStockRequestDTO(
+                artIntegridad.getIdArticulo(), "LOT-QA-JUN", new BigDecimal("20.00"),
+                LocalDate.now().plusMonths(12), ub.getId(), null, "GR-QA-JUN", fechaCustom));
+
+        mockMvc.perform(get("/api/reportes/movimientos?inicio=2026-06-15&fin=2026-06-15&articuloId=" + artIntegridad.getIdArticulo())
+                        .header("Authorization", bearerAdmin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].referenciaDocumento").value("GR-QA-JUN"));
+
+        // 5. Integridad BD completa: suma de lotes == articulo.stockActual tras Ingreso, Salida FIFO, Transferencia y Ajuste
+        almacenService.registrarSalidaFIFO(new SalidaStockRequestDTO(
+                artIntegridad.getIdArticulo(), new BigDecimal("7.00"), "OP-QA-INT", null));
+
+        // Ajuste negativo (13 -> 10)
+        mockMvc.perform(post("/api/ajustes")
+                        .header("Authorization", bearerAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"motivo\":\"Conteo QA\",\"items\":[{\"articuloId\":" + artIntegridad.getIdArticulo() + ",\"stockFisico\":10.00}]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.detalles[0].diferencia").value(-3.0));
+
+        // Ajuste positivo (10 -> 14)
+        mockMvc.perform(post("/api/ajustes")
+                        .header("Authorization", bearerAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"motivo\":\"Hallazgo QA\",\"items\":[{\"articuloId\":" + artIntegridad.getIdArticulo() + ",\"stockFisico\":14.00}]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.detalles[0].diferencia").value(4.0));
+
+        Articulo artFinal = articuloService.obtenerPorId(artIntegridad.getIdArticulo()).orElseThrow();
+        BigDecimal sumaLotes = almacenService.sugerirLotesFIFO(artIntegridad.getIdArticulo()).stream()
+                .map(LoteResponseDTO::cantidad)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        assertEquals(0, new BigDecimal("14.00").compareTo(artFinal.getStockActual()));
+        assertEquals(0, artFinal.getStockActual().compareTo(sumaLotes),
+                "La suma de saldos en lotes debe coincidir exactamente con Articulo.stockActual");
+
+        // Verificar que ultimo registro de Kardex tenga saldoResultante == 14.00
+        List<Kardex> kdxFinal = kardexService.listarPorArticulo(artIntegridad.getIdArticulo());
+        assertEquals(0, new BigDecimal("14.00").compareTo(kdxFinal.get(0).getSaldoResultante()));
+    }
 }

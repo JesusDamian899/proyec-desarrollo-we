@@ -95,7 +95,7 @@ public class ImplServicioUsuario implements ServicioUsuario {
         }
         if (peticion.password() != null && !peticion.password().isBlank()) {
             if (peticion.password().length() < 8) {
-                throw new IllegalArgumentException("La nueva contrasena debe tener al menos 8 caracteres");
+                throw new IllegalArgumentException("La nueva contraseña debe tener al menos 8 caracteres");
             }
             usuario.setPasswordHash(encoder.encode(peticion.password()));
         }

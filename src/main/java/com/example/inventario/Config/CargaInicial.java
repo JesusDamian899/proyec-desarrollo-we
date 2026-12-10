@@ -113,6 +113,22 @@ public class CargaInicial {
                 System.out.println(">>> CARGA INICIAL DE PERMISOS Y ROLES COMPLETADA");
             }
 
+            // Garantizar que JEFE_ALMACEN en BD existentes (Supabase/SQL Server) cuente con gestion de usuarios y roles (H.U.3/H.U.5)
+            repoRol.findByNombre("JEFE_ALMACEN").ifPresent(rolJefe -> {
+                boolean cambiado = false;
+                if (rolJefe.getPermisos().stream().noneMatch(pm -> "USUARIO_GESTIONAR".equals(pm.getCodigo()))) {
+                    repoPermiso.findByCodigo("USUARIO_GESTIONAR").ifPresent(rolJefe.getPermisos()::add);
+                    cambiado = true;
+                }
+                if (rolJefe.getPermisos().stream().noneMatch(pm -> "ROL_GESTIONAR".equals(pm.getCodigo()))) {
+                    repoPermiso.findByCodigo("ROL_GESTIONAR").ifPresent(rolJefe.getPermisos()::add);
+                    cambiado = true;
+                }
+                if (cambiado) {
+                    repoRol.save(rolJefe);
+                }
+            });
+
             // Asegurar usuarios iniciales sin sobrescribir contraseñas personalizadas ya guardadas
             asegurarUsuario(repoUsuario, repoRol, passwordEncoder, "admin", "Admin2026*",
                     "Administrador del Sistema", "admin@electromecanicaandina.com", "ADMINISTRADOR");

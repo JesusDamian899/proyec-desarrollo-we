@@ -73,7 +73,7 @@ public class ReporteService {
         LocalDate hoy = LocalDate.now();
         LocalDateTime inicioHoy = hoy.atStartOfDay();
         LocalDateTime finHoy = hoy.atTime(LocalTime.MAX);
-        List<Kardex> movsHoy = kardexRepository.findByFechaMovimientoBetweenOrderByFechaMovimientoDesc(inicioHoy, finHoy);
+        List<Kardex> movsHoy = kardexRepository.findByFechaMovimientoBetweenOrderByFechaMovimientoDescIdKardexDesc(inicioHoy, finHoy);
 
         long ingresosHoy = movsHoy.stream().filter(k -> "INGRESO".equalsIgnoreCase(k.getTipoMovimiento())).count();
         long salidasHoy = movsHoy.stream().filter(k -> "SALIDA".equalsIgnoreCase(k.getTipoMovimiento())).count();
@@ -113,16 +113,16 @@ public class ReporteService {
     public List<Kardex> filtrarMovimientos(LocalDate fechaInicio, LocalDate fechaFin, String tipo, Integer articuloId) {
         List<Kardex> base;
         if (fechaInicio != null && fechaFin != null) {
-            base = kardexRepository.findByFechaMovimientoBetweenOrderByFechaMovimientoDesc(
+            base = kardexRepository.findByFechaMovimientoBetweenOrderByFechaMovimientoDescIdKardexDesc(
                     fechaInicio.atStartOfDay(), fechaFin.atTime(LocalTime.MAX));
         } else if (fechaInicio != null) {
-            base = kardexRepository.findByFechaMovimientoBetweenOrderByFechaMovimientoDesc(
+            base = kardexRepository.findByFechaMovimientoBetweenOrderByFechaMovimientoDescIdKardexDesc(
                     fechaInicio.atStartOfDay(), LocalDateTime.now().plusDays(1));
         } else if (fechaFin != null) {
-            base = kardexRepository.findByFechaMovimientoBetweenOrderByFechaMovimientoDesc(
+            base = kardexRepository.findByFechaMovimientoBetweenOrderByFechaMovimientoDescIdKardexDesc(
                     LocalDate.of(2000, 1, 1).atStartOfDay(), fechaFin.atTime(LocalTime.MAX));
         } else {
-            base = kardexRepository.findAllByOrderByFechaMovimientoDesc();
+            base = kardexRepository.findAllByOrderByFechaMovimientoDescIdKardexDesc();
         }
 
         return base.stream()

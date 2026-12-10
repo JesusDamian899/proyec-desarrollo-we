@@ -70,7 +70,7 @@ import { Articulo, Lote } from '../../models/inventario.models';
 
             <div class="form-field">
               <label for="art-ubic">Ubicación en Almacén</label>
-              <select id="art-ubic" name="ubicacionId" class="form-control" [(ngModel)]="form.ubicacionId">
+              <select id="art-ubic" name="ubicacionId" class="form-control" [(ngModel)]="form.ubicacionId" required>
                 @for (ub of store.ubicaciones(); track ub.id) {
                   <option [ngValue]="ub.id">{{ ub.codigo }} — {{ ub.nombre }}</option>
                 }

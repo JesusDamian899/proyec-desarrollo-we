@@ -334,6 +334,18 @@ button, input, select, textarea {
   white-space: nowrap;
 }
 
+.data-table td.cell-wrap {
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.data-table.compact th,
+.data-table.compact td {
+  padding: 0.48rem 0.5rem;
+  font-size: 0.79rem;
+}
+
 .data-table tbody tr:hover {
   background-color: #f8fafc;
 }

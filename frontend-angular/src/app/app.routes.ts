@@ -77,7 +77,7 @@ export const routes: Routes = [
         path: 'ajustes',
         loadComponent: () =>
           import('./pages/ajustes/ajustes.component').then((m) => m.AjustesComponent),
-        canActivate: [anyPermisoGuard('STOCK_AJUSTAR', 'KARDEX_VER')],
+        canActivate: [permisoGuard('STOCK_AJUSTAR')],
         data: { titulo: 'Conteo de Inventario Físico y Ajustes' }
       },
       {
@@ -89,8 +89,7 @@ export const routes: Routes = [
             'KARDEX_VER',
             'REPORTE_STOCK_MINIMO',
             'REPORTE_VALORIZADO',
-            'REPORTE_VENCIMIENTOS',
-            'ARTICULO_VER'
+            'REPORTE_VENCIMIENTOS'
           )
         ],
         data: { titulo: 'Centro de Reportes (PDF y Excel)' }
