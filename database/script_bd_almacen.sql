@@ -424,25 +424,80 @@ INSERT INTO dbo.articulo (codigo_interno, descripcion, id_categoria, id_unidad_m
 ('IN-00301', 'Lubricante Dielectrico Industrial WD-40', 3, 4, 2, 15.00, 30.00),
 ('EP-00401', 'Guantes Dielectricos Clase 00 Certificados', 4, 1, 1, 12.00, 8.00);
 
--- 4.9 LOTES, MOVIMIENTOS Y KARDEX INICIAL (estado = DISPONIBLE para coincidir con enum EstadoLote)
+-- 4.9 LOTES (estado = DISPONIBLE para coincidir con enum EstadoLote)
+-- Nota: suma de lotes por articulo coincide exactamente con articulo.stock_actual (25, 14, 12, 30, 8 = 89 uds)
 INSERT INTO dbo.lote (codigo_lote, articulo_id, ubicacion_id, cantidad, fecha_ingreso, fecha_vencimiento, estado) VALUES
-('LOT-2026-001', 1, 1, 25.000, CAST(GETDATE() AS DATE), '2027-06-15', 'DISPONIBLE'),
-('LOT-2026-002', 2, 1, 14.000, CAST(GETDATE() AS DATE), '2028-01-20', 'DISPONIBLE'),
-('LOT-2026-003', 3, 2, 12.000, CAST(GETDATE() AS DATE), '2026-12-05', 'DISPONIBLE'),
-('LOT-2026-004', 4, 2, 30.000, CAST(GETDATE() AS DATE), '2026-11-30', 'DISPONIBLE'),
-('LOT-2026-005', 5, 1,  8.000, CAST(GETDATE() AS DATE), '2027-05-10', 'DISPONIBLE');
+('LOT-2026-001', 1, 1, 20.000, CAST(DATEADD(DAY, -3, GETDATE()) AS DATE), '2027-06-15', 'DISPONIBLE'),
+('LOT-2026-002', 2, 1, 14.000, CAST(DATEADD(DAY, -3, GETDATE()) AS DATE), '2028-01-20', 'DISPONIBLE'),
+('LOT-2026-003', 3, 2, 12.000, CAST(DATEADD(DAY, -3, GETDATE()) AS DATE), CAST(DATEADD(DAY, 20, GETDATE()) AS DATE), 'DISPONIBLE'),
+('LOT-2026-004', 4, 2, 30.000, CAST(DATEADD(DAY, -3, GETDATE()) AS DATE), CAST(DATEADD(DAY, 15, GETDATE()) AS DATE), 'DISPONIBLE'),
+('LOT-2026-005', 5, 1,  8.000, CAST(DATEADD(DAY, -3, GETDATE()) AS DATE), '2027-05-10', 'DISPONIBLE'),
+('LOT-2026-001', 1, 2,  5.000, CAST(DATEADD(DAY, -3, GETDATE()) AS DATE), '2027-06-15', 'DISPONIBLE');
 
-INSERT INTO dbo.movimiento_inventario (tipo_movimiento, cantidad, articulo_id, lote_id, ubicacion_origen_id, ubicacion_destino_id) VALUES
-('INGRESO', 25.000, 1, 1, NULL, 1),
-('INGRESO', 14.000, 2, 2, NULL, 1),
-('INGRESO', 12.000, 3, 3, NULL, 2),
-('INGRESO', 30.000, 4, 4, NULL, 2),
-('INGRESO',  8.000, 5, 5, NULL, 1);
+-- 4.10 INGRESOS DE MATERIALES (RF-07 / RF-08: cabecera y detalle)
+INSERT INTO dbo.ingreso_cabecera (fecha_recepcion, documento_referencia, estado, id_proveedor, id_usuario) VALUES
+(DATEADD(DAY, -3, SYSDATETIME()), 'GR-001-00451', 'COMPLETADO', 1, 1),
+(DATEADD(DAY, -3, SYSDATETIME()), 'GR-001-00452', 'COMPLETADO', 2, 1),
+(DATEADD(DAY, -3, SYSDATETIME()), 'GR-001-00453', 'COMPLETADO', 1, 1),
+(DATEADD(DAY, -3, SYSDATETIME()), 'GR-001-00454', 'COMPLETADO', 3, 1),
+(DATEADD(DAY, -3, SYSDATETIME()), 'GR-001-00455', 'COMPLETADO', 2, 1);
 
-INSERT INTO dbo.kardex (tipo_movimiento, referencia_documento, id_articulo, cantidad, saldo_resultante, id_usuario) VALUES
-('INGRESO', 'GR-001-00451 (Lote LOT-2026-001)', 1, 25.00, 25.00, 1),
-('INGRESO', 'GR-001-00452 (Lote LOT-2026-002)', 2, 14.00, 14.00, 1),
-('INGRESO', 'GR-001-00453 (Lote LOT-2026-003)', 3, 12.00, 12.00, 1),
-('INGRESO', 'GR-001-00454 (Lote LOT-2026-004)', 4, 30.00, 30.00, 1),
-('INGRESO', 'GR-001-00455 (Lote LOT-2026-005)', 5,  8.00,  8.00, 1);
+INSERT INTO dbo.ingreso_detalle (id_ingreso, id_articulo, cantidad_recibida, numero_lote, fecha_vencimiento) VALUES
+(1, 1, 30.00, 'LOT-2026-001', '2027-06-15T00:00:00'),
+(2, 2, 14.00, 'LOT-2026-002', '2028-01-20T00:00:00'),
+(3, 3, 12.00, 'LOT-2026-003', DATEADD(DAY, 20, SYSDATETIME())),
+(4, 4, 32.00, 'LOT-2026-004', DATEADD(DAY, 15, SYSDATETIME())),
+(5, 5,  8.00, 'LOT-2026-005', '2027-05-10T00:00:00');
+
+-- 4.11 SOLICITUDES DE MATERIALES DE PRODUCCION (RF-09: 1 ATENDIDA + 1 PENDIENTE)
+INSERT INTO dbo.solicitud_material (orden_produccion, fecha_solicitud, estado, observacion, motivo_rechazo, fecha_respuesta, id_solicitante, id_usuario_atiende) VALUES
+('OP-2026-080', DATEADD(DAY, -2, SYSDATETIME()), 'ATENDIDA', 'Insumos para tablero electrico linea A', NULL, DATEADD(HOUR, 1, DATEADD(DAY, -2, SYSDATETIME())), 4, 3),
+('OP-2026-088', DATEADD(HOUR, -1, SYSDATETIME()), 'PENDIENTE', 'Insumos para ensamblaje de tablero electrico linea B', NULL, NULL, 4, NULL);
+
+INSERT INTO dbo.solicitud_material_detalle (id_solicitud, id_articulo, cantidad_solicitada) VALUES
+(1, 1, 5.00),
+(2, 1, 4.00),
+(2, 2, 2.00);
+
+-- 4.12 SALIDAS A PRODUCCION FIFO (RF-10: corresponde a OP-2026-080)
+INSERT INTO dbo.salida_produccion_cabecera (fecha_salida, orden_produccion, estado, id_solicitante, id_usuario) VALUES
+(DATEADD(HOUR, 1, DATEADD(DAY, -2, SYSDATETIME())), 'OP-2026-080', 'COMPLETADO', 4, 3);
+
+INSERT INTO dbo.salida_produccion_detalle (id_salida, id_articulo, id_detalle_ingreso, cantidad_entregada) VALUES
+(1, 1, 1, 5.00);
+
+-- 4.13 TRANSFERENCIAS INTERNAS ENTRE UBICACIONES (RF-11: 5 uds de EL-00101 de ALM-A1 a ALM-B1)
+INSERT INTO dbo.transferencia_cabecera (fecha_transferencia, motivo, id_usuario) VALUES
+(DATEADD(DAY, -1, SYSDATETIME()), 'Reubicacion de stock operativo a estante B1', 3);
+
+INSERT INTO dbo.transferencia_detalle (id_transferencia, id_articulo, cantidad_movida, id_ubicacion_origen, id_ubicacion_destino) VALUES
+(1, 1, 5.00, 1, 2);
+
+-- 4.14 INVENTARIO FISICO Y AJUSTES (RF-15: conteo fisico de IN-00301 de 32 -> 30)
+INSERT INTO dbo.ajuste_inventario (codigo_documento, fecha_ajuste, motivo, observaciones, estado, id_usuario) VALUES
+('AJ-2026-0001', DATEADD(HOUR, -12, SYSDATETIME()), 'Conteo fisico ciclico de inventario', 'Merma de 2 litros verificada en Estante B1', 'APLICADO', 2);
+
+INSERT INTO dbo.ajuste_inventario_detalle (id_ajuste, id_articulo, stock_teorico, stock_fisico, diferencia) VALUES
+(1, 4, 32.00, 30.00, -2.00);
+
+-- 4.15 MOVIMIENTOS DE INVENTARIO Y KARDEX CRONOLOGICO (RF-12: trazabilidad completa)
+INSERT INTO dbo.movimiento_inventario (tipo_movimiento, cantidad, fecha_movimiento, articulo_id, lote_id, ubicacion_origen_id, ubicacion_destino_id) VALUES
+('INGRESO',       30.000, DATEADD(DAY, -3, SYSDATETIME()), 1, 1, NULL, 1),
+('INGRESO',       14.000, DATEADD(DAY, -3, SYSDATETIME()), 2, 2, NULL, 1),
+('INGRESO',       12.000, DATEADD(DAY, -3, SYSDATETIME()), 3, 3, NULL, 2),
+('INGRESO',       32.000, DATEADD(DAY, -3, SYSDATETIME()), 4, 4, NULL, 2),
+('INGRESO',        8.000, DATEADD(DAY, -3, SYSDATETIME()), 5, 5, NULL, 1),
+('SALIDA',         5.000, DATEADD(HOUR, 1, DATEADD(DAY, -2, SYSDATETIME())), 1, 1, 1, NULL),
+('TRANSFERENCIA',  5.000, DATEADD(DAY, -1, SYSDATETIME()), 1, 1, 1, 2),
+('AJUSTE',         2.000, DATEADD(HOUR, -12, SYSDATETIME()), 4, 4, 2, NULL);
+
+INSERT INTO dbo.kardex (fecha_movimiento, tipo_movimiento, referencia_documento, id_articulo, cantidad, saldo_resultante, id_usuario) VALUES
+(DATEADD(DAY, -3, SYSDATETIME()), 'INGRESO',       'GR-001-00451 (LOT-2026-001)', 1, 30.00, 30.00, 1),
+(DATEADD(DAY, -3, SYSDATETIME()), 'INGRESO',       'GR-001-00452 (LOT-2026-002)', 2, 14.00, 14.00, 1),
+(DATEADD(DAY, -3, SYSDATETIME()), 'INGRESO',       'GR-001-00453 (LOT-2026-003)', 3, 12.00, 12.00, 1),
+(DATEADD(DAY, -3, SYSDATETIME()), 'INGRESO',       'GR-001-00454 (LOT-2026-004)', 4, 32.00, 32.00, 1),
+(DATEADD(DAY, -3, SYSDATETIME()), 'INGRESO',       'GR-001-00455 (LOT-2026-005)', 5,  8.00,  8.00, 1),
+(DATEADD(HOUR, 1, DATEADD(DAY, -2, SYSDATETIME())), 'SALIDA', 'OP-2026-080', 1, 5.00, 25.00, 3),
+(DATEADD(DAY, -1, SYSDATETIME()), 'TRANSFERENCIA', 'TRF-LOT-2026-001', 1, 5.00, 25.00, 3),
+(DATEADD(HOUR, -12, SYSDATETIME()), 'AJUSTE_SALIDA', 'AJ-2026-0001 - Conteo fisico ciclico', 4, 2.00, 30.00, 2);
 GO
